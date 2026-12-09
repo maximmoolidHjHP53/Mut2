@@ -1,0 +1,95 @@
+name: Android Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mut2-android/**"
+      - ".github/workflows/android-build.yml"
+  pull_request:
+    paths:
+      - "mut2-android/**"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+  schedule:
+    # Weekly run keeps caches alive: GitHub evicts caches unused for 7 days
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_SDK_DIR: /usr/local/lib/android/sdk
+  ANDROID_COMPILE_SDK: "34"
+  ANDROID_BUILD_TOOLS: "34.0.0"
+  GRADLE_VERSION: "8.9"
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Gradle ${{ env.GRADLE_VERSION }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-disabled: true   # caching is handled explicitly below
+
+      - name: Cache Gradle dependencies and wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('mut2-android/**/*.gradle*', 'mut2-android/**/gradle-wrapper.properties', 'mut2-android/**/gradle/libs.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Cache Android SDK packages
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_SDK_DIR }}/platforms/android-${{ env.ANDROID_COMPILE_SDK }}
+            ${{ env.ANDROID_SDK_DIR }}/build-tools/${{ env.ANDROID_BUILD_TOOLS }}
+            ${{ env.ANDROID_SDK_DIR }}/platform-tools
+          key: android-sdk-${{ runner.os }}-${{ env.ANDROID_COMPILE_SDK }}-${{ env.ANDROID_BUILD_TOOLS }}
+
+      - name: Install Android SDK packages (cache miss only)
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          SDKMANAGER="$ANDROID_SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" \
+            "platforms;android-${ANDROID_COMPILE_SDK}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "platform-tools"
+
+      - name: Build debug APK
+        working-directory: mut2-android
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
+        run: gradle :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mut2-debug-apk
+          path: mut2-android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
