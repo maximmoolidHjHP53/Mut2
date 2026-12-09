@@ -1,0 +1,15 @@
+[project]
+name = "mut2-ai-python"
+version = "0.1.0"
+description = "Mut2 feed ranking, moderation and translation service"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "pydantic>=2.8",
+    "uvicorn>=0.30",
+    "onnxruntime>=1.18",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"

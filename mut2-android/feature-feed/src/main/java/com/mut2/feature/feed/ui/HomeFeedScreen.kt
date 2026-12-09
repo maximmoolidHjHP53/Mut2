@@ -38,6 +38,8 @@ fun HomeFeedScreen(
     modifier: Modifier = Modifier,
 ) {
     var commentsOpen by remember { mutableStateOf(false) }
+    // Stable lambda: the same instance is passed to every card, so cards skip recomposition.
+    val openComments = remember { { commentsOpen = true; Unit } }
 
     // applyInnerPadding = false: the app's bottom bar already reserves the navigation-bar space.
     Mut2ScreenScaffold(
@@ -52,11 +54,11 @@ fun HomeFeedScreen(
                 onNotificationsClick = onNotificationsClick,
             )
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                item(key = "stories") {
+                item(key = "stories", contentType = "stories") {
                     Mut2StoriesTray(stories = stories)
                 }
                 if (posts.isEmpty()) {
-                    item(key = "empty") {
+                    item(key = "empty", contentType = "empty") {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -71,10 +73,14 @@ fun HomeFeedScreen(
                         }
                     }
                 } else {
-                    items(items = posts, key = { it.id }) { post ->
+                    items(
+                        items = posts,
+                        key = { it.id },
+                        contentType = { "post" },
+                    ) { post ->
                         Mut2PostCard(
                             post = post,
-                            onCommentClick = { commentsOpen = true },
+                            onCommentClick = openComments,
                         )
                     }
                 }

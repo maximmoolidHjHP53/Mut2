@@ -1,0 +1,18 @@
+Add these to mut2-android/app/build.gradle.kts (merge with your existing blocks):
+
+android {
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+    }
+}
+
+dependencies {
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+}

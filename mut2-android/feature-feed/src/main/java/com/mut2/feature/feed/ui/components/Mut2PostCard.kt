@@ -1,6 +1,7 @@
 package com.mut2.feature.feed.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -72,6 +73,10 @@ private val CaptionStyle = TextStyle(
 /**
  * One feed post: header, media, action bar, caption and timestamp.
  * Like, bookmark and mute are local UI state for now. They are not saved yet.
+ *
+ * Performance: gradients, count formatters and the caption annotated string are
+ * built once per input and reused across recompositions. The like animation is read
+ * inside graphicsLayer, so it redraws without recomposing the card.
  */
 @Composable
 fun Mut2PostCard(
@@ -89,14 +94,19 @@ fun Mut2PostCard(
     var bookmarked by remember(post.id) { mutableStateOf(post.isBookmarked) }
     var muted by remember(post.id) { mutableStateOf(true) }
 
-    val onLikeClick: () -> Unit = {
-        liked = !liked
-        likes += if (liked) 1L else -1L
-        scope.launch {
-            likeScale.animateTo(1.2f, animationSpec = tween(durationMillis = 100))
-            likeScale.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+    val onLikeClick = remember(post.id) {
+        {
+            liked = !liked
+            likes += if (liked) 1L else -1L
+            scope.launch {
+                likeScale.animateTo(1.2f, animationSpec = tween(durationMillis = 100))
+                likeScale.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+            }
+            Unit
         }
     }
+    val onMuteToggle = remember(post.id) { { muted = !muted; Unit } }
+    val onBookmarkClick = remember(post.id) { { bookmarked = !bookmarked; Unit } }
 
     Column(
         modifier = modifier
@@ -107,7 +117,7 @@ fun Mut2PostCard(
         PostMedia(
             post = post,
             muted = muted,
-            onMuteToggle = { muted = !muted },
+            onMuteToggle = onMuteToggle,
         )
         PostActionBar(
             liked = liked,
@@ -115,11 +125,11 @@ fun Mut2PostCard(
             commentCount = post.commentCount,
             shareCount = post.shareCount,
             bookmarked = bookmarked,
-            likeScale = likeScale.value,
+            likeScale = likeScale,
             onLikeClick = onLikeClick,
             onCommentClick = onCommentClick,
             onShareClick = onShareClick,
-            onBookmarkClick = { bookmarked = !bookmarked },
+            onBookmarkClick = onBookmarkClick,
         )
         PostCaption(post = post)
     }
@@ -187,11 +197,16 @@ private fun PostMedia(
     muted: Boolean,
     onMuteToggle: () -> Unit,
 ) {
+    // Built once per post, not on every recomposition.
+    val mediaBrush = remember(post.mediaStart, post.mediaEnd) {
+        Brush.linearGradient(listOf(post.mediaStart, post.mediaEnd))
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(if (post.isPortrait) 4f / 5f else 16f / 9f)
-            .background(Brush.linearGradient(listOf(post.mediaStart, post.mediaEnd))),
+            .background(mediaBrush),
     ) {
         AvatarBadge(
             username = post.username,
@@ -236,12 +251,20 @@ private fun PostActionBar(
     commentCount: Long,
     shareCount: Long,
     bookmarked: Boolean,
-    likeScale: Float,
+    likeScale: Animatable<Float, AnimationVector1D>,
     onLikeClick: () -> Unit,
     onCommentClick: () -> Unit,
     onShareClick: () -> Unit,
     onBookmarkClick: () -> Unit,
 ) {
+    // The scale is read in the draw phase, so the bounce does not recompose the bar.
+    val likeModifier = remember(likeScale) {
+        Modifier.graphicsLayer {
+            scaleX = likeScale.value
+            scaleY = likeScale.value
+        }
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -260,10 +283,7 @@ private fun PostActionBar(
                 tint = if (liked) LikedColor else Mut2TextPrimary,
                 count = likes,
                 onClick = onLikeClick,
-                iconModifier = Modifier.graphicsLayer {
-                    scaleX = likeScale
-                    scaleY = likeScale
-                },
+                iconModifier = likeModifier,
             )
             ActionItem(
                 iconRes = CoreR.drawable.ic_mut2_comment,
@@ -303,6 +323,10 @@ private fun ActionItem(
     onClick: () -> Unit,
     iconModifier: Modifier = Modifier,
 ) {
+    // One formatter per item instance; the formatted text is recomputed only when count changes.
+    val formatter = remember { NumberFormat.getIntegerInstance() }
+    val countText = remember(count) { formatter.format(count) }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -316,7 +340,7 @@ private fun ActionItem(
                 .clickable(onClick = onClick),
         )
         Text(
-            text = NumberFormat.getIntegerInstance().format(count),
+            text = countText,
             style = Mut2TextStyles.ActionCounter,
         )
     }
@@ -324,19 +348,23 @@ private fun ActionItem(
 
 @Composable
 private fun PostCaption(post: FeedPostUiModel) {
+    val captionText = remember(post.username, post.caption) {
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                append(post.username)
+            }
+            append(" ")
+            append(post.caption)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
     ) {
         Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                    append(post.username)
-                }
-                append(" ")
-                append(post.caption)
-            },
+            text = captionText,
             style = CaptionStyle,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
