@@ -1,12 +1,17 @@
 package com.mut2.app.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +24,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.mut2.app.feature.home.HomeScreen
+import com.mut2.core.ui.components.Mut2Avatar
+import com.mut2.core.ui.theme.Mut2Dimens
 
 @Composable
 fun Mut2App() {
@@ -26,31 +34,22 @@ fun Mut2App() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
+    fun navigateTo(destination: Mut2Destination) {
+        navController.navigate(destination.route) {
+            popUpTo(navController.graph.startDestinationId) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                Mut2Destination.tabs.forEach { destination ->
-                    NavigationBarItem(
-                        selected = currentRoute == destination.route,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.startDestinationId) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                painter = painterResource(destination.iconRes),
-                                contentDescription = stringResource(destination.labelRes),
-                            )
-                        },
-                        label = { Text(stringResource(destination.labelRes)) },
-                    )
-                }
-            }
+            Mut2BottomBar(
+                currentRoute = currentRoute,
+                onSelect = { navigateTo(it) },
+            )
         },
     ) { innerPadding ->
         NavHost(
@@ -58,9 +57,61 @@ fun Mut2App() {
             startDestination = Mut2Destination.Home.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            Mut2Destination.tabs.forEach { destination ->
-                composable(destination.route) {
-                    TabShell(destination)
+            composable(Mut2Destination.Home.route) {
+                HomeScreen(
+                    stories = emptyList(),
+                    posts = emptyList(),
+                    hasNotifications = false,
+                    onCreateClick = { navigateTo(Mut2Destination.Create) },
+                    onNotificationsClick = {},
+                )
+            }
+            composable(Mut2Destination.Create.route) {
+                TabShell(Mut2Destination.Create)
+            }
+            Mut2Destination.tabs
+                .filter { it != Mut2Destination.Home }
+                .forEach { destination ->
+                    composable(destination.route) {
+                        TabShell(destination)
+                    }
+                }
+        }
+    }
+}
+
+@Composable
+private fun Mut2BottomBar(
+    currentRoute: String?,
+    onSelect: (Mut2Destination) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Mut2Dimens.BottomBarHeight)
+            .background(MaterialTheme.colorScheme.background),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Mut2Destination.tabs.forEach { destination ->
+            val selected = currentRoute == destination.route
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable { onSelect(destination) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (destination == Mut2Destination.Profile) {
+                    Mut2Avatar(size = Mut2Dimens.BottomIconSize)
+                } else {
+                    val selectedRes = destination.selectedIconRes
+                    val iconRes = if (selected && selectedRes != null) selectedRes else destination.iconRes
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = stringResource(destination.labelRes),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(Mut2Dimens.BottomIconSize),
+                    )
                 }
             }
         }

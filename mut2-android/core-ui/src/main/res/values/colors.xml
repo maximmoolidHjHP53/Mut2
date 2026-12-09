@@ -9,4 +9,11 @@
     <color name="mut2_on_background">#FFF2F2F7</color>
     <color name="mut2_on_surface_variant">#FF9A9AAE</color>
     <color name="mut2_error">#FFFF5470</color>
+    <color name="mut2_text_primary">#FFF5F5F5</color>
+    <color name="mut2_story_ring_start">#FFFCAF45</color>
+    <color name="mut2_story_ring_mid">#FFE1306C</color>
+    <color name="mut2_story_ring_end">#FF833AB4</color>
+    <color name="mut2_scrim">#99000000</color>
+    <color name="mut2_badge">#FFFF3B30</color>
+    <color name="mut2_like">#FFFF3040</color>
 </resources>
