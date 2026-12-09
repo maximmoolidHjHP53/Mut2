@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cm_title">Commentaires</string>
+    <string name="cm_placeholder">Qu\'en pensez-vous ?</string>
+    <string name="cm_gif">GIF</string>
+    <string name="cm_reply">Répondre</string>
+</resources>

@@ -33,6 +33,7 @@ import com.mut2.core.ui.components.Mut2Avatar
 import com.mut2.core.ui.components.Mut2ScreenScaffold
 import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.core.ui.theme.Mut2Dimens
+import com.mut2.feature.reels.ui.ReelsScreen
 
 @Composable
 fun Mut2App() {
@@ -71,11 +72,14 @@ fun Mut2App() {
                     onNotificationsClick = {},
                 )
             }
+            composable(Mut2Destination.Reels.route) {
+                ReelsScreen()
+            }
             composable(Mut2Destination.Create.route) {
                 TabShell(Mut2Destination.Create)
             }
             Mut2Destination.tabs
-                .filter { it != Mut2Destination.Home }
+                .filter { it != Mut2Destination.Home && it != Mut2Destination.Reels }
                 .forEach { destination ->
                     composable(destination.route) {
                         TabShell(destination)

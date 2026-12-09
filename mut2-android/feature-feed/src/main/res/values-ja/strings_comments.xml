@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cm_title">コメント</string>
+    <string name="cm_placeholder">これについてどう思いますか？</string>
+    <string name="cm_gif">GIF</string>
+    <string name="cm_reply">返信</string>
+</resources>

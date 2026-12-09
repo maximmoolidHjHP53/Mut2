@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cm_title">التعليقات</string>
+    <string name="cm_placeholder">ما رأيك في هذا؟</string>
+    <string name="cm_gif">GIF</string>
+    <string name="cm_reply">رد</string>
+</resources>

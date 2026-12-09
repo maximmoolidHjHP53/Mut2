@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cm_title">Mga Komento</string>
+    <string name="cm_placeholder">Ano ang masasabi mo rito?</string>
+    <string name="cm_gif">GIF</string>
+    <string name="cm_reply">Sumagot</string>
+</resources>

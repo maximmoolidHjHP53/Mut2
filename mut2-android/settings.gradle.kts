@@ -19,3 +19,4 @@ rootProject.name = "mut2-android"
 include(":app")
 include(":core-ui")
 include(":feature-feed")
+include(":feature-reels")

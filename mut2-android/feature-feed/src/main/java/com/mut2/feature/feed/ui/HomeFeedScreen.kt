@@ -10,6 +10,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -21,6 +25,7 @@ import com.mut2.core.ui.components.Mut2TopBar
 import com.mut2.core.ui.model.Mut2StoryUi
 import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.feature.feed.model.FeedPostUiModel
+import com.mut2.feature.feed.ui.components.Mut2CommentsBottomSheet
 import com.mut2.feature.feed.ui.components.Mut2PostCard
 
 @Composable
@@ -32,6 +37,8 @@ fun HomeFeedScreen(
     onNotificationsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var commentsOpen by remember { mutableStateOf(false) }
+
     // applyInnerPadding = false: the app's bottom bar already reserves the navigation-bar space.
     Mut2ScreenScaffold(
         modifier = modifier,
@@ -65,10 +72,17 @@ fun HomeFeedScreen(
                     }
                 } else {
                     items(items = posts, key = { it.id }) { post ->
-                        Mut2PostCard(post = post)
+                        Mut2PostCard(
+                            post = post,
+                            onCommentClick = { commentsOpen = true },
+                        )
                     }
                 }
             }
         }
+    }
+
+    if (commentsOpen) {
+        Mut2CommentsBottomSheet(onDismiss = { commentsOpen = false })
     }
 }
