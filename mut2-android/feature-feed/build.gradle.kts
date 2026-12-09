@@ -1,6 +1,8 @@
 // Mirrors the core-ui module setup. If the build complains about plugins or
 // versions, copy core-ui/build.gradle.kts and only change namespace and dependencies.
 plugins {
+    id("com.google.dagger.hilt.android")
+    id("com.google.devtools.ksp")
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -29,6 +31,12 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-database"))
+    implementation("com.google.dagger:hilt-android:2.51.1")
+    ksp("com.google.dagger:hilt-compiler:2.51.1")
+    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.paging:paging-compose:3.3.2")
     implementation(project(":core-ui"))
 
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
