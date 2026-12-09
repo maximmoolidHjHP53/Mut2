@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mut2_background">#FF0E0E12</color>
+    <color name="mut2_surface">#FF17171E</color>
+    <color name="mut2_surface_variant">#FF22222B</color>
+    <color name="mut2_outline">#FF2E2E3A</color>
+    <color name="mut2_primary">#FF8B7CFF</color>
+    <color name="mut2_secondary">#FFFF6B9A</color>
+    <color name="mut2_on_background">#FFF2F2F7</color>
+    <color name="mut2_on_surface_variant">#FF9A9AAE</color>
+    <color name="mut2_error">#FFFF5470</color>
+</resources>
