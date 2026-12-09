@@ -30,7 +30,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mut2.app.feature.home.HomeScreen
 import com.mut2.core.ui.components.Mut2Avatar
-import com.mut2.core.ui.components.Mut2SystemBarsWrapper
+import com.mut2.core.ui.components.Mut2ScreenScaffold
+import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.core.ui.theme.Mut2Dimens
 
 @Composable
@@ -50,7 +51,7 @@ fun Mut2App() {
     }
 
     Scaffold(
-        // Scaffold must not add its own system-bar padding: the wrapper and the bottom bar handle insets.
+        // Screens handle their own top and side insets; the bottom bar handles the bottom.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             Mut2BottomBar(
@@ -59,34 +60,27 @@ fun Mut2App() {
             )
         },
     ) { innerPadding ->
-        // Top, left and right (status bar, cutout, horizontal bars) are padded here.
-        // The bottom is padded by the bottom bar via innerPadding.
-        Mut2SystemBarsWrapper(applyBottom = false) {
-            NavHost(
-                navController = navController,
-                startDestination = Mut2Destination.Home.route,
-                modifier = Modifier.padding(innerPadding),
-            ) {
-                composable(Mut2Destination.Home.route) {
-                    HomeScreen(
-                        stories = emptyList(),
-                        posts = emptyList(),
-                        hasNotifications = false,
-                        onCreateClick = { navigateTo(Mut2Destination.Create) },
-                        onNotificationsClick = {},
-                    )
-                }
-                composable(Mut2Destination.Create.route) {
-                    TabShell(Mut2Destination.Create)
-                }
-                Mut2Destination.tabs
-                    .filter { it != Mut2Destination.Home }
-                    .forEach { destination ->
-                        composable(destination.route) {
-                            TabShell(destination)
-                        }
-                    }
+        NavHost(
+            navController = navController,
+            startDestination = Mut2Destination.Home.route,
+            modifier = Modifier.padding(innerPadding),
+        ) {
+            composable(Mut2Destination.Home.route) {
+                HomeScreen(
+                    onCreateClick = { navigateTo(Mut2Destination.Create) },
+                    onNotificationsClick = {},
+                )
             }
+            composable(Mut2Destination.Create.route) {
+                TabShell(Mut2Destination.Create)
+            }
+            Mut2Destination.tabs
+                .filter { it != Mut2Destination.Home }
+                .forEach { destination ->
+                    composable(destination.route) {
+                        TabShell(destination)
+                    }
+                }
         }
     }
 }
@@ -99,7 +93,7 @@ private fun Mut2BottomBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background),
+            .background(Mut2Black),
     ) {
         Row(
             modifier = Modifier
@@ -131,7 +125,7 @@ private fun Mut2BottomBar(
                 }
             }
         }
-        // Reserve space for the gesture pill / 3-button bar so the tabs sit above it.
+        // Reserve the gesture pill / 3-button bar height so the tabs sit above it.
         Box(
             modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
         )
@@ -140,13 +134,15 @@ private fun Mut2BottomBar(
 
 @Composable
 private fun TabShell(destination: Mut2Destination) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(destination.labelRes),
-            style = MaterialTheme.typography.headlineMedium,
-        )
+    Mut2ScreenScaffold(applyInnerPadding = false) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(destination.labelRes),
+                style = MaterialTheme.typography.headlineMedium,
+            )
+        }
     }
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="time_just_now">Ngayon lang</string>
+    <string name="cd_unmute">I-unmute</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="other">%d minuto ang nakalipas</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="other">%d oras ang nakalipas</item>
+    </plurals>
+    <plurals name="time_days_ago">
+        <item quantity="other">%d araw ang nakalipas</item>
+    </plurals>
+</resources>

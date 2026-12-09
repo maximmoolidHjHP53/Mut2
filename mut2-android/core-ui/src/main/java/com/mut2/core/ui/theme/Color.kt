@@ -3,6 +3,7 @@ package com.mut2.core.ui.theme
 import androidx.compose.ui.graphics.Color
 
 val Mut2Background = Color(0xFF0E0E12)
+val Mut2Black = Color(0xFF000000)
 val Mut2Surface = Color(0xFF17171E)
 val Mut2SurfaceVariant = Color(0xFF22222B)
 val Mut2Outline = Color(0xFF2E2E3A)

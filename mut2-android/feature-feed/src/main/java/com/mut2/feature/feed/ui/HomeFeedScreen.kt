@@ -1,0 +1,74 @@
+package com.mut2.feature.feed.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.mut2.core.ui.R as CoreR
+import com.mut2.core.ui.components.Mut2ScreenScaffold
+import com.mut2.core.ui.components.Mut2StoriesTray
+import com.mut2.core.ui.components.Mut2TopBar
+import com.mut2.core.ui.model.Mut2StoryUi
+import com.mut2.core.ui.theme.Mut2Black
+import com.mut2.feature.feed.model.FeedPostUiModel
+import com.mut2.feature.feed.ui.components.Mut2PostCard
+
+@Composable
+fun HomeFeedScreen(
+    stories: List<Mut2StoryUi>,
+    posts: List<FeedPostUiModel>,
+    hasNotifications: Boolean,
+    onCreateClick: () -> Unit,
+    onNotificationsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // applyInnerPadding = false: the app's bottom bar already reserves the navigation-bar space.
+    Mut2ScreenScaffold(
+        modifier = modifier,
+        background = Mut2Black,
+        applyInnerPadding = false,
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Mut2TopBar(
+                hasNotifications = hasNotifications,
+                onCreateClick = onCreateClick,
+                onNotificationsClick = onNotificationsClick,
+            )
+            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                item(key = "stories") {
+                    Mut2StoriesTray(stories = stories)
+                }
+                if (posts.isEmpty()) {
+                    item(key = "empty") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(CoreR.string.feed_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    items(items = posts, key = { it.id }) { post ->
+                        Mut2PostCard(post = post)
+                    }
+                }
+            }
+        }
+    }
+}
