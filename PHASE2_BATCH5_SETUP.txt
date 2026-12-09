@@ -1,0 +1,15 @@
+BATCH 5 SETUP: mut2-android/feature-feed/build.gradle.kts
+
+Add the plugins inside the existing plugins { } block:
+    id("com.google.dagger.hilt.android")
+    id("com.google.devtools.ksp")
+
+Add these to the existing dependencies { } block:
+    implementation(project(":core-database"))
+    implementation("com.google.dagger:hilt-android:2.51.1")
+    ksp("com.google.dagger:hilt-compiler:2.51.1")
+    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.paging:paging-compose:3.3.2")
+
+Then rebuild. The stories tray still uses mock data, and media is still gradient placeholders.

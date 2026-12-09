@@ -18,6 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.itemContentType
+import androidx.paging.compose.itemKey
 import com.mut2.core.ui.R as CoreR
 import com.mut2.core.ui.components.Mut2ScreenScaffold
 import com.mut2.core.ui.components.Mut2StoriesTray
@@ -31,15 +35,18 @@ import com.mut2.feature.feed.ui.components.Mut2PostCard
 @Composable
 fun HomeFeedScreen(
     stories: List<Mut2StoryUi>,
-    posts: List<FeedPostUiModel>,
+    posts: LazyPagingItems<FeedPostUiModel>,
     hasNotifications: Boolean,
     onCreateClick: () -> Unit,
     onNotificationsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var commentsOpen by remember { mutableStateOf(false) }
-    // Stable lambda: the same instance is passed to every card, so cards skip recomposition.
+    // Stable lambda: the same instance goes to every card, so cards skip recomposition.
     val openComments = remember { { commentsOpen = true; Unit } }
+
+    // Show the empty message only after the first load finishes with no posts.
+    val showEmpty = posts.itemCount == 0 && posts.loadState.refresh is LoadState.NotLoading
 
     // applyInnerPadding = false: the app's bottom bar already reserves the navigation-bar space.
     Mut2ScreenScaffold(
@@ -57,7 +64,7 @@ fun HomeFeedScreen(
                 item(key = "stories", contentType = "stories") {
                     Mut2StoriesTray(stories = stories)
                 }
-                if (posts.isEmpty()) {
+                if (showEmpty) {
                     item(key = "empty", contentType = "empty") {
                         Box(
                             modifier = Modifier
@@ -74,14 +81,17 @@ fun HomeFeedScreen(
                     }
                 } else {
                     items(
-                        items = posts,
-                        key = { it.id },
-                        contentType = { "post" },
-                    ) { post ->
-                        Mut2PostCard(
-                            post = post,
-                            onCommentClick = openComments,
-                        )
+                        count = posts.itemCount,
+                        key = posts.itemKey { it.id },
+                        contentType = posts.itemContentType { "post" },
+                    ) { index ->
+                        // Null means the item is still loading; Paging fills it in shortly.
+                        posts[index]?.let { post ->
+                            Mut2PostCard(
+                                post = post,
+                                onCommentClick = openComments,
+                            )
+                        }
                     }
                 }
             }
