@@ -5,8 +5,14 @@
         <item name="android:colorPrimaryDark">@color/mut2_background</item>
         <item name="android:colorAccent">@color/mut2_secondary</item>
         <item name="android:windowBackground">@color/mut2_background</item>
-        <item name="android:statusBarColor">@color/mut2_background</item>
-        <item name="android:navigationBarColor">@color/mut2_background</item>
+
+        <!-- Edge-to-edge: bars are transparent and the app draws behind them. -->
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
+
+        <!-- Let content use the notch / camera cutout area in landscape (short edges). -->
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 </resources>
