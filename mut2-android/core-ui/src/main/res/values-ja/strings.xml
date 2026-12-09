@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mut2</string>
+    <string name="tab_home">ホーム</string>
+    <string name="tab_explore">発見</string>
+    <string name="tab_create">投稿</string>
+    <string name="tab_messages">メッセージ</string>
+    <string name="tab_profile">プロフィール</string>
+    <string name="welcome_title">Mut2へようこそ</string>
+    <string name="welcome_subtitle">大切な人とつながり、思い出を共有しよう</string>
+    <string name="action_sign_in">ログイン</string>
+    <string name="action_sign_up">アカウントを作成</string>
+    <string name="field_email">メールアドレス</string>
+    <string name="field_password">パスワード</string>
+    <string name="action_continue_google">Googleで続行</string>
+    <string name="feed_empty">まだ投稿がありません</string>
+    <string name="action_like">いいね</string>
+    <string name="action_comment">コメント</string>
+    <string name="action_share">シェア</string>
+    <string name="action_send">送信</string>
+    <string name="create_post_title">新規投稿</string>
+    <string name="create_post_hint">いまどうしてる？</string>
+    <string name="chat_hint">メッセージを入力</string>
+    <string name="settings_title">設定</string>
+    <string name="language_title">言語</string>
+    <string name="action_logout">ログアウト</string>
+    <string name="profile_followers">フォロワー %1$d人</string>
+    <string name="profile_following">フォロー中 %1$d人</string>
+</resources>

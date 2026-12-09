@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mut2</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_explore">Explore</string>
+    <string name="tab_create">Create</string>
+    <string name="tab_messages">Messages</string>
+    <string name="tab_profile">Profile</string>
+    <string name="welcome_title">Welcome to Mut2</string>
+    <string name="welcome_subtitle">Stay close to your people and share the moments that matter</string>
+    <string name="action_sign_in">Sign in</string>
+    <string name="action_sign_up">Create account</string>
+    <string name="field_email">Email</string>
+    <string name="field_password">Password</string>
+    <string name="action_continue_google">Continue with Google</string>
+    <string name="feed_empty">No posts yet</string>
+    <string name="action_like">Like</string>
+    <string name="action_comment">Comment</string>
+    <string name="action_share">Share</string>
+    <string name="action_send">Send</string>
+    <string name="create_post_title">New post</string>
+    <string name="create_post_hint">What is happening?</string>
+    <string name="chat_hint">Write a message</string>
+    <string name="settings_title">Settings</string>
+    <string name="language_title">Language</string>
+    <string name="action_logout">Log out</string>
+    <string name="profile_followers">%1$d followers</string>
+    <string name="profile_following">%1$d following</string>
+</resources>

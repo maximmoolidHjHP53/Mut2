@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mut2</string>
+    <string name="tab_home">الرئيسية</string>
+    <string name="tab_explore">استكشف</string>
+    <string name="tab_create">إنشاء</string>
+    <string name="tab_messages">الرسائل</string>
+    <string name="tab_profile">الملف الشخصي</string>
+    <string name="welcome_title">مرحبًا بك في Mut2</string>
+    <string name="welcome_subtitle">ابقَ على تواصل مع أحبائك وشارك اللحظات المهمة</string>
+    <string name="action_sign_in">تسجيل الدخول</string>
+    <string name="action_sign_up">إنشاء حساب</string>
+    <string name="field_email">البريد الإلكتروني</string>
+    <string name="field_password">كلمة المرور</string>
+    <string name="action_continue_google">المتابعة باستخدام Google</string>
+    <string name="feed_empty">لا توجد منشورات بعد</string>
+    <string name="action_like">إعجاب</string>
+    <string name="action_comment">تعليق</string>
+    <string name="action_share">مشاركة</string>
+    <string name="action_send">إرسال</string>
+    <string name="create_post_title">منشور جديد</string>
+    <string name="create_post_hint">ماذا يحدث؟</string>
+    <string name="chat_hint">اكتب رسالة</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="language_title">اللغة</string>
+    <string name="action_logout">تسجيل الخروج</string>
+    <string name="profile_followers">%1$d متابِع</string>
+    <string name="profile_following">يتابع %1$d</string>
+</resources>

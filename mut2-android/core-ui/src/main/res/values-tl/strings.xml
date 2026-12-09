@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mut2</string>
+    <string name="tab_home">Tahanan</string>
+    <string name="tab_explore">Tuklasin</string>
+    <string name="tab_create">Gumawa</string>
+    <string name="tab_messages">Mensahe</string>
+    <string name="tab_profile">Profile</string>
+    <string name="welcome_title">Maligayang pagdating sa Mut2</string>
+    <string name="welcome_subtitle">Manatiling malapit sa iyong mga kaibigan at ibahagi ang mga mahahalagang sandali</string>
+    <string name="action_sign_in">Mag-sign in</string>
+    <string name="action_sign_up">Gumawa ng account</string>
+    <string name="field_email">Email</string>
+    <string name="field_password">Password</string>
+    <string name="action_continue_google">Magpatuloy gamit ang Google</string>
+    <string name="feed_empty">Wala pang post</string>
+    <string name="action_like">Gusto</string>
+    <string name="action_comment">Magkomento</string>
+    <string name="action_share">Ibahagi</string>
+    <string name="action_send">Ipadala</string>
+    <string name="create_post_title">Bagong post</string>
+    <string name="create_post_hint">Ano ang nangyayari?</string>
+    <string name="chat_hint">Magsulat ng mensahe</string>
+    <string name="settings_title">Mga Setting</string>
+    <string name="language_title">Wika</string>
+    <string name="action_logout">Mag-sign out</string>
+    <string name="profile_followers">%1$d tagasunod</string>
+    <string name="profile_following">Sinusundan ang %1$d</string>
+</resources>
