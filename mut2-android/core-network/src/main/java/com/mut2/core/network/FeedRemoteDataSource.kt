@@ -4,6 +4,8 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import javax.inject.Inject
 
 /** One row returned by the feed_page RPC. Field names match the SQL columns. */
@@ -26,13 +28,6 @@ data class FeedPostDto(
     @SerialName("bookmarked_by_me") val bookmarkedByMe: Boolean = false,
 )
 
-@Serializable
-private data class FeedPageParams(
-    @SerialName("p_cursor_created_at") val cursorCreatedAt: String?,
-    @SerialName("p_cursor_id") val cursorId: String?,
-    @SerialName("p_limit") val limit: Int,
-)
-
 /** Calls the feed_page RPC. Pass null cursors for the first page. */
 class FeedRemoteDataSource @Inject constructor(
     private val supabase: SupabaseClient,
@@ -45,7 +40,11 @@ class FeedRemoteDataSource @Inject constructor(
         supabase.postgrest
             .rpc(
                 function = "feed_page",
-                parameters = FeedPageParams(cursorCreatedAt, cursorId, limit),
+                parameters = buildJsonObject {
+                    put("p_cursor_created_at", cursorCreatedAt)
+                    put("p_cursor_id", cursorId)
+                    put("p_limit", limit)
+                },
             )
             .decodeList<FeedPostDto>()
 }
