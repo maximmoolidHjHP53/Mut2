@@ -24,6 +24,7 @@ data class AuthUiState(
     val mode: AuthMode = AuthMode.SignIn,
     val loading: Boolean = false,
     val error: AuthError? = null,
+    val errorMessage: String? = null,
     val resetSent: Boolean = false,
     val confirmEmail: Boolean = false,
 )
@@ -69,7 +70,11 @@ class AuthViewModel @Inject constructor(
     }
 
     fun setMode(mode: AuthMode) {
-        _auth.update { it.copy(mode = mode, error = null, resetSent = false, confirmEmail = false) }
+        _auth.update { it.copy(mode = mode, error = null, errorMessage = null, resetSent = false, confirmEmail = false) }
+    }
+
+    fun showAuthError(message: String) {
+        _auth.update { it.copy(error = AuthError.Generic, errorMessage = message) }
     }
 
     fun submit(email: String, password: String) {
@@ -130,13 +135,13 @@ class AuthViewModel @Inject constructor(
 
     private fun launchAuth(block: suspend () -> Unit) {
         viewModelScope.launch {
-            _auth.update { it.copy(loading = true, error = null) }
+            _auth.update { it.copy(loading = true, error = null, errorMessage = null) }
             try {
                 block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _auth.update { it.copy(error = AuthError.Generic) }
+                _auth.update { it.copy(error = AuthError.Generic, errorMessage = e.message) }
             } finally {
                 _auth.update { it.copy(loading = false) }
             }

@@ -158,11 +158,12 @@ fun AuthScreen(
         Spacer(Modifier.height(16.dp))
 
         state.error?.let { error ->
+            val msg = state.errorMessage?.takeIf { it.isNotBlank() } ?: stringResource(
+                if (error == AuthError.Invalid) R.string.auth_error_invalid
+                else R.string.auth_error_generic,
+            )
             Text(
-                text = stringResource(
-                    if (error == AuthError.Invalid) R.string.auth_error_invalid
-                    else R.string.auth_error_generic,
-                ),
+                text = msg,
                 color = ErrorRed,
                 textAlign = TextAlign.Center,
             )
@@ -202,7 +203,11 @@ fun AuthScreen(
             Button(
                 onClick = {
                     scope.launch {
-                        requestGoogleIdToken(context)?.let { viewModel.signInWithGoogle(it) }
+                        when (val res = requestGoogleIdToken(context)) {
+                            is GoogleSignInResult.Success -> viewModel.signInWithGoogle(res.idToken)
+                            is GoogleSignInResult.Failure -> viewModel.showAuthError(res.reason)
+                            GoogleSignInResult.Cancelled -> Unit
+                        }
                     }
                 },
                 enabled = !state.loading,
