@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cr_new_post">Bagong post</string>
+    <string name="cr_next">Susunod</string>
+    <string name="cr_select">Piliin</string>
+    <string name="cr_cancel_select">Kanselahin</string>
+    <string name="cr_recents">Kamakailan</string>
+    <string name="cr_caption_hint">Magsulat ng caption…</string>
+    <string name="cr_share">Ibahagi</string>
+    <string name="cr_sharing">Ibinabahagi…</string>
+    <string name="cr_photo_limit">Hanggang 10 larawan lang ang maaaring piliin</string>
+    <string name="cr_video_limit">1 video lang ang maaaring i-post nang sabay</string>
+    <string name="cr_permission_msg">Payagan ang access sa larawan at video para gumawa ng post.</string>
+    <string name="cr_grant_access">Payagan ang access</string>
+</resources>

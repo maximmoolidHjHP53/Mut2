@@ -33,6 +33,7 @@ import com.mut2.core.ui.components.Mut2Avatar
 import com.mut2.core.ui.components.Mut2ScreenScaffold
 import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.core.ui.theme.Mut2Dimens
+import com.mut2.feature.create.ui.CreatePostRoute
 import com.mut2.feature.profile.ui.ProfileRoute
 
 @Composable
@@ -77,7 +78,10 @@ fun Mut2App() {
                 )
             }
             composable(Mut2Destination.Create.route) {
-                TabShell(Mut2Destination.Create)
+                CreatePostRoute(
+                    onClose = { navController.popBackStack() },
+                    onPostPublished = { navigateTo(Mut2Destination.Home) },
+                )
             }
             Mut2Destination.tabs
                 .filter { it != Mut2Destination.Home && it != Mut2Destination.Profile }
