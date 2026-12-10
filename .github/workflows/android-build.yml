@@ -70,15 +70,15 @@ jobs:
             echo "GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
           } >> ~/.gradle/gradle.properties
 
-      - name: Build debug APK (signed with the release keystore)
+      - name: Build release APK (R8 shrink, signed with the release keystore)
         working-directory: mut2-android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle :app:assembleDebug --stacktrace --no-daemon
+        run: gradle :app:assembleRelease --stacktrace --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mut2-debug-apk
-          path: mut2-android/app/build/outputs/apk/debug/*.apk
+          name: mut2-release-apk
+          path: mut2-android/app/build/outputs/apk/release/*.apk

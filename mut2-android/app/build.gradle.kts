@@ -19,8 +19,8 @@ android {
         applicationId = "com.mut2.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -39,7 +39,14 @@ android {
             if (hasReleaseKeystore) signingConfig = signingConfigs.getByName("mut2")
         }
         release {
-            isMinifyEnabled = false
+            // R8 full mode is the AGP 8+ default. Shrinking plus the baseline profile
+            // lets Compose run AOT-compiled on the device instead of interpreted.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             if (hasReleaseKeystore) signingConfig = signingConfigs.getByName("mut2")
         }
     }
@@ -79,4 +86,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Ships the baseline profile so the first launch and scrolling use AOT-compiled code.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }
