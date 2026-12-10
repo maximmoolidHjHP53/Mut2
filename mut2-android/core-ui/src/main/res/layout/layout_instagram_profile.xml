@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.core.widget.NestedScrollView
-    xmlns:android="http://android.comandroid"
-    xmlns:app="http://android.comauto"
+    xmlns:android="http://android.com"
+    xmlns:app="http://android.com"
     android:id="@+id/profile_scroll_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
