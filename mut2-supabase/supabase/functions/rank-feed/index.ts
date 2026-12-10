@@ -4,10 +4,11 @@ import { pickLocale } from "../_shared/i18n.ts";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
-const AI_TIMEOUT_MS = 900;
+const AI_TIMEOUT_MS = 1800;
 
 interface FeedRow {
   id: string;
+  caption?: string | null;
   created_at: string;
   likes_count: number | null;
   comments_count: number | null;
@@ -27,11 +28,69 @@ function parseLimit(value: unknown): number {
 }
 
 /**
- * Asks the Python ranker for an order of post ids. Returns null when the ranker is not
- * configured, times out, errors, or returns something malformed. The caller then keeps
- * chronological order, so the feed never breaks because of ranking.
+ * Ranks posts using Groq (GROQ_API_KEY) or xAI Grok (XAI_API_KEY).
+ * Falls back to MUT2_AI_URL (Python service) or chronological order on timeout/error.
  */
 async function requestRanking(rows: FeedRow[]): Promise<string[] | null> {
+  const groqKey = Deno.env.get("GROQ_API_KEY");
+  const xaiKey = Deno.env.get("XAI_API_KEY");
+  const apiKey = groqKey || xaiKey;
+
+  if (apiKey) {
+    const endpoint = groqKey
+      ? "https://groq.com"
+      : "https://x.ai";
+    const model = groqKey ? "llama-3.1-8b-instant" : "grok-2-latest";
+
+    const compactItems = rows.map((r) => ({
+      id: r.id,
+      age_mins: Math.max(0, Math.round((Date.now() - Date.parse(r.created_at)) / 60000)),
+      likes: r.likes_count ?? 0,
+      comments: r.comments_count ?? 0,
+      shares: r.shares_count ?? 0,
+    }));
+
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "authorization": `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0,
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "system",
+              content:
+                'Rank social media posts by engagement (likes, comments, shares) and freshness (low age_mins). Return ONLY valid JSON: {"order": ["id1", "id2", ...]} containing every input id.',
+            },
+            {
+              role: "user",
+              content: JSON.stringify(compactItems),
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const rawText = data?.choices?.[0]?.message?.content;
+        if (typeof rawText === "string") {
+          const parsed = JSON.parse(rawText) as { order?: unknown };
+          if (Array.isArray(parsed.order) && parsed.order.every((id) => typeof id === "string")) {
+            return parsed.order as string[];
+          }
+        }
+      }
+    } catch {
+      // Fall through to Python ranker or chronological order
+    }
+  }
+
   const baseUrl = Deno.env.get("MUT2_AI_URL");
   if (!baseUrl) return null;
 
@@ -52,20 +111,20 @@ async function requestRanking(rows: FeedRow[]): Promise<string[] | null> {
           liked_by_me: row.liked_by_me === true,
         })),
       }),
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      signal: AbortSignal.timeout(900),
     });
     if (!response.ok) return null;
 
     const payload = (await response.json()) as { order?: unknown };
-    if (!Array.isArray(payload.order)) return null;
-    if (!payload.order.every((id) => typeof id === "string")) return null;
+    if (!Array.isArray(payload.order) || !payload.order.every((id) => typeof id === "string")) {
+      return null;
+    }
     return payload.order as string[];
   } catch {
     return null;
   }
 }
 
-/** Reorders rows by the ranked ids. Unknown ids are ignored; rows the ranker missed keep their chronological place at the end. */
 function applyOrder(rows: FeedRow[], order: string[]): FeedRow[] {
   const byId = new Map<string, FeedRow>();
   for (const row of rows) byId.set(row.id, row);
@@ -85,11 +144,6 @@ function applyOrder(rows: FeedRow[], order: string[]): FeedRow[] {
   return ranked;
 }
 
-/**
- * POST { cursor?, limit? }
- * The cursor stays chronological (created_at of the last row in the page), so paging
- * never skips or repeats posts. Ranking only reorders the posts inside one page.
- */
 Deno.serve(async (req: Request): Promise<Response> => {
   const locale = pickLocale(req.headers.get("accept-language"));
 
@@ -115,7 +169,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return errorResponse(locale, 400, "invalid_cursor");
   }
 
-  // The RPC runs with the caller's JWT, so the same RLS rules as the app apply.
   const { data, error } = await ctx.client.rpc("get_mut2_feed", {
     p_cursor: cursor,
     p_limit: limit,
