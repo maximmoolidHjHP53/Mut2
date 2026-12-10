@@ -90,4 +90,8 @@ dependencies {
 
     // Ships the baseline profile so the first launch and scrolling use AOT-compiled code.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+
+    // Coil 3 for real post images and avatars. The OkHttp fetcher does the network calls.
+    implementation("io.coil-kt.coil3:coil-compose:3.0.4")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
 }
