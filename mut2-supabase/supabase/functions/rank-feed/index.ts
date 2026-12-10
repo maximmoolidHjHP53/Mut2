@@ -39,7 +39,7 @@ async function requestRanking(rows: FeedRow[]): Promise<string[] | null> {
   if (apiKey) {
     const endpoint = groqKey
       ? "https://groq.com/openai/v1/chat/completions"
-      : "https://x.ai/v1/chat/completions";
+      : "https://api.x.ai/v1/chat/completions";
     const model = groqKey ? "llama-3.1-8b-instant" : "grok-2-latest";
 
     const compactItems = rows.map((r) => ({
