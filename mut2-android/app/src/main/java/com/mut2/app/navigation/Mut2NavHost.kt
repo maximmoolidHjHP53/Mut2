@@ -50,7 +50,7 @@ fun Mut2App() {
     val currentRoute = backStackEntry?.destination?.route
 
     // Automatically opens Diagnosis screen if a crash was captured on the previous session!
-    var diagnosisOpen by remember { mutableStateOf(CrashVault.getLastCrash(context) != null) }
+    var diagnosisOpen by remember { mutableStateOf(true) }
 
     if (diagnosisOpen) {
         Mut2DiagnosisScreen(onClose = { diagnosisOpen = false })
