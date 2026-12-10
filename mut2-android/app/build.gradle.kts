@@ -62,6 +62,7 @@ dependencies {
     implementation(project(":core-network"))
     implementation(project(":core-database"))
     implementation(project(":core-ui"))
+    implementation(project(":core-java-sys"))
     implementation(project(":feature-feed"))
     implementation(project(":feature-reels"))
     implementation(project(":feature-auth"))

@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.mut2.app.navigation.Mut2App
 import com.mut2.core.ui.theme.Mut2Theme
+import com.mut2.feature.auth.ui.AuthRoot
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -31,7 +32,11 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    Mut2App()
+                    // Signed-out users see sign-in, new users see profile setup,
+                    // and only signed-in users with a completed profile reach the app.
+                    AuthRoot {
+                        Mut2App()
+                    }
                 }
             }
         }
