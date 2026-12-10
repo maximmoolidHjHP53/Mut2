@@ -4,11 +4,17 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.ThumbnailUtils
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.util.LruCache
+import android.util.Size
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,7 +65,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -94,6 +102,33 @@ private val DangerRed = Color(0xFFFF453A)
 private const val MAX_PHOTOS = 10
 private const val MAX_VIDEOS = 1
 private const val MAX_CAPTION_CHARS = 2200
+
+private object VideoThumbnailCache {
+    private val cache = object : LruCache<String, ImageBitmap>(120) {}
+
+    fun get(key: String): ImageBitmap? = cache.get(key)
+
+    suspend fun load(context: Context, item: PickedMediaItem, sizePx: Int): ImageBitmap? {
+        val key = "${item.id}_$sizePx"
+        cache.get(key)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val bmp: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    context.contentResolver.loadThumbnail(item.uri, Size(sizePx, sizePx), null)
+                } else {
+                    @Suppress("DEPRECATION")
+                    MediaStore.Video.Thumbnails.getThumbnail(
+                        context.contentResolver,
+                        item.id,
+                        MediaStore.Video.Thumbnails.MINI_KIND,
+                        null,
+                    )
+                }
+                bmp?.asImageBitmap()?.also { cache.put(key, it) }
+            }.getOrNull()
+        }
+    }
+}
 
 private fun requiredPermissions(): Array<String> =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -162,9 +197,8 @@ fun CreatePostRoute(
     modifier: Modifier = Modifier,
     viewModel: CreatePostViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
     val state by viewModel.state.collectAsState()
-    var step by remember { mutableIntStateOf(0) } // 0 = Custom Media Picker, 1 = Rounded Post Composer
+    var step by remember { mutableIntStateOf(0) }
     val selectedItems = remember { mutableStateListOf<PickedMediaItem>() }
     var caption by remember { mutableStateOf("") }
 
@@ -179,7 +213,7 @@ fun CreatePostRoute(
         )
     } else {
         PostComposerScreen(
-            selectedItems = selectedItems,
+            selectedItems = selectedItems.toList(),
             caption = caption,
             onCaptionChange = { if (it.length <= MAX_CAPTION_CHARS) caption = it },
             publishing = state.publishing,
@@ -192,6 +226,50 @@ fun CreatePostRoute(
                     onSuccess = onPostPublished,
                 )
             },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun MediaVisual(
+    item: PickedMediaItem,
+    sizePx: Int,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    if (item.isVideo) {
+        val videoThumb by produceState<ImageBitmap?>(
+            initialValue = VideoThumbnailCache.get("${item.id}_$sizePx"),
+            item.id,
+            sizePx,
+        ) {
+            value = VideoThumbnailCache.load(context, item, sizePx)
+        }
+        val bmp = videoThumb
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = modifier,
+            )
+        } else {
+            Box(modifier = modifier.background(Color(0xFF1C1C24)))
+        }
+    } else {
+        val req = remember(item.uri, sizePx) {
+            ImageRequest.Builder(context)
+                .data(item.uri)
+                .size(sizePx, sizePx)
+                .allowHardware(true)
+                .crossfade(false)
+                .build()
+        }
+        AsyncImage(
+            model = req,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier = modifier,
         )
     }
@@ -222,7 +300,6 @@ private fun InstagramCustomMediaPicker(
         }
     }
 
-    // Lock mode: null = nothing selected yet, false = photo mode (videos unclickable), true = video mode (photos unclickable)
     val lockedToVideo: Boolean? = selectedItems.firstOrNull()?.isVideo
     val previewItem = selectedItems.lastOrNull() ?: mediaList.firstOrNull()
 
@@ -235,7 +312,6 @@ private fun InstagramCustomMediaPicker(
         applyInnerPadding = false,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Bar: Close (X), "New post", and "Next"
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -296,7 +372,6 @@ private fun InstagramCustomMediaPicker(
                     }
                 }
             } else {
-                // Top Large Live Preview of Selected Media
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -305,18 +380,9 @@ private fun InstagramCustomMediaPicker(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (previewItem != null) {
-                        val previewReq = remember(previewItem.uri) {
-                            ImageRequest.Builder(context)
-                                .data(previewItem.uri)
-                                .size(720, 720)
-                                .allowHardware(true)
-                                .crossfade(false)
-                                .build()
-                        }
-                        AsyncImage(
-                            model = previewReq,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
+                        MediaVisual(
+                            item = previewItem,
+                            sizePx = 720,
                             modifier = Modifier.fillMaxSize(),
                         )
                         if (previewItem.isVideo) {
@@ -339,7 +405,6 @@ private fun InstagramCustomMediaPicker(
                     }
                 }
 
-                // Gallery Toolbar with "Recents ⌄" on Left and Rounded "Select" Button on Top-Right Corner
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -361,7 +426,6 @@ private fun InstagramCustomMediaPicker(
                     )
                     Spacer(modifier = Modifier.weight(1f))
 
-                    // Rounded "Select" Button that toggles multi-select circles on every thumbnail
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -386,7 +450,6 @@ private fun InstagramCustomMediaPicker(
                     }
                 }
 
-                // 4-Column Media Grid (Photos + Videos)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
                     horizontalArrangement = Arrangement.spacedBy(1.5.dp),
@@ -396,9 +459,6 @@ private fun InstagramCustomMediaPicker(
                     items(items = mediaList, key = { it.id }) { item ->
                         val selectedIndex = selectedItems.indexOfFirst { it.id == item.id }
                         val isSelected = selectedIndex >= 0
-                        // Enforce strict mutual exclusion:
-                        // - If photo selected first -> all videos become unclickable
-                        // - If video selected first -> all photos become unclickable, and other videos blocked at 1 limit
                         val isDisabled = when (lockedToVideo) {
                             null -> false
                             false -> item.isVideo || (!isSelected && selectedItems.size >= MAX_PHOTOS)
@@ -447,16 +507,7 @@ private fun MediaThumbnailCell(
     disabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val context = LocalContext.current
     val isSelected = selectedIndex >= 0
-    val thumbRequest = remember(item.uri) {
-        ImageRequest.Builder(context)
-            .data(item.uri)
-            .size(240, 240)
-            .allowHardware(true)
-            .crossfade(false)
-            .build()
-    }
 
     Box(
         modifier = Modifier
@@ -465,10 +516,9 @@ private fun MediaThumbnailCell(
             .alpha(if (disabled) 0.32f else 1f)
             .clickable(enabled = !disabled, onClick = onClick),
     ) {
-        AsyncImage(
-            model = thumbRequest,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        MediaVisual(
+            item = item,
+            sizePx = 240,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -480,7 +530,6 @@ private fun MediaThumbnailCell(
             )
         }
 
-        // Top-right corner circle indicator when "Select" multi-select is active or item is selected
         if (showCircleBadge) {
             Box(
                 modifier = Modifier
@@ -503,17 +552,22 @@ private fun MediaThumbnailCell(
             }
         }
 
-        // Bottom-right video duration label
         if (item.isVideo) {
-            Text(
-                text = formatDuration(item.durationMs),
-                color = Color.White,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(5.dp),
-            )
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0x99000000))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    text = formatDuration(item.durationMs),
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
@@ -529,8 +583,6 @@ private fun PostComposerScreen(
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-
     Mut2ScreenScaffold(
         modifier = modifier,
         background = Mut2Black,
@@ -541,7 +593,6 @@ private fun PostComposerScreen(
                 .fillMaxSize()
                 .imePadding(),
         ) {
-            // Top Bar: Back Arrow + "New post"
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -574,7 +625,6 @@ private fun PostComposerScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Big Rounded Post Composer Card with Caption on Top and Instant Media Thumbnails Underneath
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -613,30 +663,20 @@ private fun PostComposerScreen(
                     HorizontalDivider(thickness = 0.5.dp, color = HairlineColor)
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Instant Media Thumbnails Strip Directly Under Composer Caption
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(vertical = 2.dp),
                     ) {
                         items(items = selectedItems, key = { it.id }) { media ->
-                            val req = remember(media.uri) {
-                                ImageRequest.Builder(context)
-                                    .data(media.uri)
-                                    .size(360, 450)
-                                    .allowHardware(true)
-                                    .crossfade(false)
-                                    .build()
-                            }
                             Box(
                                 modifier = Modifier
                                     .size(width = 112.dp, height = 140.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(Color(0xFF121216)),
                             ) {
-                                AsyncImage(
-                                    model = req,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
+                                MediaVisual(
+                                    item = media,
+                                    sizePx = 360,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 if (media.isVideo) {
@@ -671,7 +711,6 @@ private fun PostComposerScreen(
                 }
             }
 
-            // Bottom Full-Width Share Button
             Button(
                 onClick = onShare,
                 enabled = !publishing,
