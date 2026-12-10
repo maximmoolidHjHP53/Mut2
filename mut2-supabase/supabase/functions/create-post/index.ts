@@ -1,15 +1,16 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { pickLocale, t, type Locale } from "../_shared/i18n.ts";
 
+const MAX_CAPTION_LENGTH = 2200;
+const ALLOWED_MEDIA_TYPES: readonly unknown[] = ["image", "video"];
+
 interface CreatePostBody {
   caption?: unknown;
-  mediaPath?: unknown;
-  isPortrait?: unknown;
-  isVideo?: unknown;
-  audioLabel?: unknown;
+  image_url?: unknown;
+  media_type?: unknown;
+  audio_label?: unknown;
+  is_portrait?: unknown;
 }
-
-const MAX_CAPTION_LENGTH = 2200;
 
 function respond(locale: Locale, status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -23,6 +24,26 @@ function respond(locale: Locale, status: number, body: unknown): Response {
 
 function errorResponse(locale: Locale, status: number, key: string): Response {
   return respond(locale, status, { error: t(locale, key) });
+}
+
+/**
+ * Returns the path inside the "posts" bucket, e.g. "{uid}/photo.jpg".
+ * Accepts a bare path or this project's public Storage URL. Anything outside the
+ * caller's own folder, or any other external URL, returns null.
+ */
+function normalizeMediaPath(raw: string, userId: string): string | null {
+  const publicPrefix = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/posts/`;
+  let path: string;
+  if (raw.startsWith(publicPrefix)) {
+    path = raw.slice(publicPrefix.length);
+  } else if (raw.startsWith("http://") || raw.startsWith("https://")) {
+    return null;
+  } else {
+    path = raw;
+  }
+  path = path.split("?")[0];
+  if (!path.startsWith(`${userId}/`) || path.includes("..")) return null;
+  return path;
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -48,36 +69,63 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (userError || !userData.user) {
     return errorResponse(locale, 401, "unauthorized");
   }
+  const userId = userData.user.id;
 
   let body: CreatePostBody;
   try {
-    body = await req.json();
+    body = (await req.json()) as CreatePostBody;
   } catch {
+    return errorResponse(locale, 400, "invalid_json");
+  }
+  if (typeof body !== "object" || body === null) {
     return errorResponse(locale, 400, "invalid_json");
   }
 
   const caption = typeof body.caption === "string" ? body.caption.trim() : "";
   if (caption.length > MAX_CAPTION_LENGTH) {
-    return errorResponse(locale, 422, "caption_too_long");
+    return errorResponse(locale, 400, "caption_too_long");
   }
+
+  const mediaType = body.media_type ?? null;
+  if (mediaType !== null && !ALLOWED_MEDIA_TYPES.includes(mediaType)) {
+    return errorResponse(locale, 400, "invalid_media");
+  }
+
+  let imagePath: string | null = null;
+  if (typeof body.image_url === "string" && body.image_url.trim() !== "") {
+    imagePath = normalizeMediaPath(body.image_url.trim(), userId);
+    if (imagePath === null) {
+      return errorResponse(locale, 400, "invalid_storage_path");
+    }
+  }
+
+  // Media needs a type, and a type needs media.
+  if ((imagePath === null) !== (mediaType === null)) {
+    return errorResponse(locale, 400, "invalid_media");
+  }
+  if (caption === "" && imagePath === null) {
+    return errorResponse(locale, 400, "empty_post");
+  }
+
+  const row = {
+    user_id: userId,
+    caption,
+    image_url: imagePath,
+    media_type: mediaType,
+    audio_label: typeof body.audio_label === "string" && body.audio_label.trim() !== ""
+      ? body.audio_label.trim()
+      : null,
+    is_portrait: body.is_portrait === true,
+  };
 
   const { data, error } = await supabase
     .from("posts")
-    .insert({
-      author_id: userData.user.id,
-      caption,
-      media_path: typeof body.mediaPath === "string" ? body.mediaPath : null,
-      is_portrait: body.isPortrait === true,
-      is_video: body.isVideo === true,
-      audio_label: typeof body.audioLabel === "string" ? body.audioLabel : null,
-    })
-    .select("id, created_at")
+    .insert(row)
+    .select("id")
     .single();
-
-  if (error) {
-    console.error("create-post insert failed", error.message);
+  if (error || !data) {
     return errorResponse(locale, 500, "save_failed");
   }
 
-  return respond(locale, 201, data);
+  return respond(locale, 201, { id: data.id });
 });

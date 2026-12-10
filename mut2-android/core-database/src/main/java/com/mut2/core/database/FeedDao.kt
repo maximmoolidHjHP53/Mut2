@@ -19,6 +19,10 @@ interface FeedDao {
     @Upsert
     suspend fun upsertAll(posts: List<PostEntity>)
 
+    /** Updates the like flag and count together. Room re-emits the feed, so the card sees the change. */
+    @Query("UPDATE posts SET likedByMe = :liked, likeCount = MAX(0, likeCount + :delta) WHERE id = :postId")
+    suspend fun setLiked(postId: String, liked: Boolean, delta: Int)
+
     @Query("DELETE FROM posts")
     suspend fun clearAll()
 }

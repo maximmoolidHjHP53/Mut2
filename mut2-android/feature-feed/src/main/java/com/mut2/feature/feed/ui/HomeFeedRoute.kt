@@ -1,19 +1,18 @@
 package com.mut2.feature.feed.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.mut2.core.ui.model.Mut2StoryUi
 import com.mut2.feature.feed.viewmodel.FeedViewModel
 
 /**
- * Connects the feed screen to live data. The screen itself is unchanged apart from
- * taking paged items instead of a fixed list.
+ * Connects the home screen to live posts and live stories.
  */
 @Composable
 fun HomeFeedRoute(
-    stories: List<Mut2StoryUi>,
     hasNotifications: Boolean,
     onCreateClick: () -> Unit,
     onNotificationsClick: () -> Unit,
@@ -21,12 +20,14 @@ fun HomeFeedRoute(
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val posts = viewModel.posts.collectAsLazyPagingItems()
+    val stories by viewModel.stories.collectAsState()
     HomeFeedScreen(
         stories = stories,
         posts = posts,
         hasNotifications = hasNotifications,
         onCreateClick = onCreateClick,
         onNotificationsClick = onNotificationsClick,
+        onLikeToggle = viewModel::onLikeToggle,
         modifier = modifier,
     )
 }

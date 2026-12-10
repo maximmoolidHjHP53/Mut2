@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -49,13 +51,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.mut2.core.ui.R as CoreR
 import com.mut2.core.ui.theme.Mut2Scrim
 import com.mut2.core.ui.theme.Mut2TextPrimary
 import com.mut2.core.ui.theme.Mut2TextStyles
 import com.mut2.core.ui.theme.Mut2Theme
 import com.mut2.feature.feed.R
-import com.mut2.feature.feed.model.FakeFeedData
 import com.mut2.feature.feed.model.FeedPostUiModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -72,7 +74,10 @@ private val CaptionStyle = TextStyle(
 
 /**
  * One feed post: header, media, action bar, caption and timestamp.
- * Like, bookmark and mute are local UI state for now. They are not saved yet.
+ *
+ * Like state is kept here so the heart responds at once. [onLikeToggle] saves the change.
+ * When the saved state changes (for example after a rollback), the card resets to it.
+ * Bookmark and mute are still local UI state.
  *
  * Performance: gradients, count formatters and the caption annotated string are
  * built once per input and reused across recompositions. The like animation is read
@@ -85,19 +90,23 @@ fun Mut2PostCard(
     onCommentClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
+    onLikeToggle: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val likeScale = remember { Animatable(1f) }
 
-    var liked by remember(post.id) { mutableStateOf(post.isLiked) }
-    var likes by remember(post.id) { mutableLongStateOf(post.likeCount) }
+    // Keyed on the saved values, so a rollback or refresh replaces the local state.
+    val likedState = remember(post.id, post.isLiked) { mutableStateOf(post.isLiked) }
+    val likesState = remember(post.id, post.likeCount) { mutableLongStateOf(post.likeCount) }
     var bookmarked by remember(post.id) { mutableStateOf(post.isBookmarked) }
     var muted by remember(post.id) { mutableStateOf(true) }
 
-    val onLikeClick = remember(post.id) {
+    val onLikeClick = remember(post.id, post.isLiked, post.likeCount, onLikeToggle) {
         {
-            liked = !liked
-            likes += if (liked) 1L else -1L
+            val nowLiked = !likedState.value
+            likedState.value = nowLiked
+            likesState.longValue += if (nowLiked) 1L else -1L
+            onLikeToggle(nowLiked)
             scope.launch {
                 likeScale.animateTo(1.2f, animationSpec = tween(durationMillis = 100))
                 likeScale.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy))
@@ -120,8 +129,8 @@ fun Mut2PostCard(
             onMuteToggle = onMuteToggle,
         )
         PostActionBar(
-            liked = liked,
-            likes = likes,
+            liked = likedState.value,
+            likes = likesState.longValue,
             commentCount = post.commentCount,
             shareCount = post.shareCount,
             bookmarked = bookmarked,
@@ -150,6 +159,7 @@ private fun PostHeader(
         AvatarBadge(
             username = post.username,
             color = post.avatarColor,
+            imageUrl = post.avatarUrl,
             size = 34.dp,
             fontSize = 13.sp,
         )
@@ -208,9 +218,20 @@ private fun PostMedia(
             .aspectRatio(if (post.isPortrait) 4f / 5f else 16f / 9f)
             .background(mediaBrush),
     ) {
+        // The gradient stays behind the image as the loading placeholder.
+        post.mediaUrl?.let { url ->
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         AvatarBadge(
             username = post.username,
             color = post.avatarColor,
+            imageUrl = post.avatarUrl,
             size = 28.dp,
             fontSize = 11.sp,
             modifier = Modifier
@@ -381,6 +402,7 @@ private fun PostCaption(post: FeedPostUiModel) {
 private fun AvatarBadge(
     username: String,
     color: Color,
+    imageUrl: String?,
     size: Dp,
     fontSize: TextUnit,
     modifier: Modifier = Modifier,
@@ -393,12 +415,21 @@ private fun AvatarBadge(
             .border(1.dp, AvatarBorder, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = username.firstOrNull()?.uppercaseChar()?.toString() ?: "",
-            color = Color.White,
-            fontSize = fontSize,
-            fontWeight = FontWeight.SemiBold,
-        )
+        if (imageUrl != null) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = username.firstOrNull()?.uppercaseChar()?.toString() ?: "",
+                color = Color.White,
+                fontSize = fontSize,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
@@ -422,7 +453,7 @@ private fun relativeTime(ageMinutes: Long): String = when {
 @Composable
 private fun Mut2PostCardPreviewEnglish() {
     Mut2Theme {
-        Mut2PostCard(post = FakeFeedData.posts[0])
+        Mut2PostCard(post = previewPost("river.notes", "Golden hour on the ridge.", isPortrait = false))
     }
 }
 
@@ -435,6 +466,25 @@ private fun Mut2PostCardPreviewEnglish() {
 @Composable
 private fun Mut2PostCardPreviewArabic() {
     Mut2Theme {
-        Mut2PostCard(post = FakeFeedData.posts[1])
+        Mut2PostCard(post = previewPost("sara_alwan", "Good morning from Amman.", isPortrait = true))
     }
 }
+
+/** Sample post for previews only. The app never shows this. */
+private fun previewPost(name: String, caption: String, isPortrait: Boolean) = FeedPostUiModel(
+    id = name,
+    username = name,
+    avatarColor = Color(0xFF3D5A80),
+    audioLabel = null,
+    caption = caption,
+    ageMinutes = 45L,
+    likeCount = 312L,
+    commentCount = 12L,
+    shareCount = 3L,
+    isLiked = false,
+    isBookmarked = false,
+    isPortrait = isPortrait,
+    isVideo = false,
+    mediaStart = Color(0xFF0D1B2A),
+    mediaEnd = Color(0xFFE76F51),
+)

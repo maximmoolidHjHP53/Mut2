@@ -2,12 +2,10 @@ package com.mut2.app.feature.home
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.mut2.feature.feed.model.FakeFeedData
 import com.mut2.feature.feed.ui.HomeFeedRoute
 
 /**
- * Home tab entry point. Posts come from the live feed. Stories are still mock data
- * until the stories backend is built.
+ * Home tab entry point. Posts and stories both come from Supabase.
  */
 @Composable
 fun HomeScreen(
@@ -16,7 +14,6 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     HomeFeedRoute(
-        stories = FakeFeedData.stories,
         hasNotifications = true,
         onCreateClick = onCreateClick,
         onNotificationsClick = onNotificationsClick,

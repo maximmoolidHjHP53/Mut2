@@ -39,6 +39,7 @@ fun HomeFeedScreen(
     hasNotifications: Boolean,
     onCreateClick: () -> Unit,
     onNotificationsClick: () -> Unit,
+    onLikeToggle: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var commentsOpen by remember { mutableStateOf(false) }
@@ -87,9 +88,13 @@ fun HomeFeedScreen(
                     ) { index ->
                         // Null means the item is still loading; Paging fills it in shortly.
                         posts[index]?.let { post ->
+                            val onLike = remember(post.id, onLikeToggle) {
+                                { liked: Boolean -> onLikeToggle(post.id, liked) }
+                            }
                             Mut2PostCard(
                                 post = post,
                                 onCommentClick = openComments,
+                                onLikeToggle = onLike,
                             )
                         }
                     }
