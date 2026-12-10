@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="reels_title">Reels</string>
-    <string name="reels_friends">Mga Kaibigan</string>
-    <string name="reels_follow">I-follow</string>
-    <string name="reels_following">Sinusundan</string>
-    <string name="reels_cd_audio">Audio</string>
-</resources>

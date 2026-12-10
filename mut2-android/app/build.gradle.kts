@@ -71,7 +71,7 @@ dependencies {
     implementation(project(":core-ui"))
     implementation(project(":core-java-sys"))
     implementation(project(":feature-feed"))
-    implementation(project(":feature-reels"))
+    implementation(project(":feature-profile"))
     implementation(project(":feature-auth"))
 
     implementation("com.google.dagger:hilt-android:2.51.1")

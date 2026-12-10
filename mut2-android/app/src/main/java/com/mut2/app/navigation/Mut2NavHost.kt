@@ -33,7 +33,7 @@ import com.mut2.core.ui.components.Mut2Avatar
 import com.mut2.core.ui.components.Mut2ScreenScaffold
 import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.core.ui.theme.Mut2Dimens
-import com.mut2.feature.reels.ui.ReelsScreen
+import com.mut2.feature.profile.ui.ProfileRoute
 
 @Composable
 fun Mut2App() {
@@ -52,7 +52,6 @@ fun Mut2App() {
     }
 
     Scaffold(
-        // Screens handle their own top and side insets; the bottom bar handles the bottom.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             Mut2BottomBar(
@@ -72,14 +71,16 @@ fun Mut2App() {
                     onNotificationsClick = {},
                 )
             }
-            composable(Mut2Destination.Reels.route) {
-                ReelsScreen()
+            composable(Mut2Destination.Profile.route) {
+                ProfileRoute(
+                    onCreateClick = { navigateTo(Mut2Destination.Create) },
+                )
             }
             composable(Mut2Destination.Create.route) {
                 TabShell(Mut2Destination.Create)
             }
             Mut2Destination.tabs
-                .filter { it != Mut2Destination.Home && it != Mut2Destination.Reels }
+                .filter { it != Mut2Destination.Home && it != Mut2Destination.Profile }
                 .forEach { destination ->
                     composable(destination.route) {
                         TabShell(destination)
@@ -129,7 +130,6 @@ private fun Mut2BottomBar(
                 }
             }
         }
-        // Reserve the gesture pill / 3-button bar height so the tabs sit above it.
         Box(
             modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
         )

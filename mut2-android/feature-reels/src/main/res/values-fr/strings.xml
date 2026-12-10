@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="reels_title">Reels</string>
-    <string name="reels_friends">Amis</string>
-    <string name="reels_follow">Suivre</string>
-    <string name="reels_following">Suivi</string>
-    <string name="reels_cd_audio">Audio</string>
-</resources>

@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="reels_title">リール</string>
-    <string name="reels_friends">フレンド</string>
-    <string name="reels_follow">フォロー</string>
-    <string name="reels_following">フォロー中</string>
-    <string name="reels_cd_audio">音声</string>
-</resources>
