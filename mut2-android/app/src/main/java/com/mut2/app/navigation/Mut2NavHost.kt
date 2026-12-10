@@ -20,17 +20,23 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.mut2.app.diagnosis.Mut2DiagnosisScreen
 import com.mut2.app.feature.home.HomeScreen
 import com.mut2.core.ui.components.Mut2Avatar
 import com.mut2.core.ui.components.Mut2ScreenScaffold
+import com.mut2.core.ui.diagnosis.CrashVault
 import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.core.ui.theme.Mut2Dimens
 import com.mut2.feature.create.ui.CreatePostRoute
@@ -38,9 +44,18 @@ import com.mut2.feature.profile.ui.ProfileRoute
 
 @Composable
 fun Mut2App() {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    // Automatically opens Diagnosis screen if a crash was captured on the previous session!
+    var diagnosisOpen by remember { mutableStateOf(CrashVault.getLastCrash(context) != null) }
+
+    if (diagnosisOpen) {
+        Mut2DiagnosisScreen(onClose = { diagnosisOpen = false })
+        return
+    }
 
     fun navigateTo(destination: Mut2Destination) {
         navController.navigate(destination.route) {
@@ -69,7 +84,7 @@ fun Mut2App() {
             composable(Mut2Destination.Home.route) {
                 HomeScreen(
                     onCreateClick = { navigateTo(Mut2Destination.Create) },
-                    onNotificationsClick = {},
+                    onNotificationsClick = { diagnosisOpen = true },
                 )
             }
             composable(Mut2Destination.Profile.route) {
