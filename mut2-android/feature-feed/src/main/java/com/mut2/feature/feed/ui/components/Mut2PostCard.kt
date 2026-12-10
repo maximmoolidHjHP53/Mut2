@@ -51,7 +51,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.crossfade
 import com.mut2.core.ui.R as CoreR
 import com.mut2.core.ui.theme.Mut2Scrim
 import com.mut2.core.ui.theme.Mut2TextPrimary
@@ -219,9 +223,20 @@ private fun PostMedia(
             .background(mediaBrush),
     ) {
         // The gradient stays behind the image as the loading placeholder.
-        post.mediaUrl?.let { url ->
+        val context = LocalContext.current
+        val mediaRequest = remember(post.mediaUrl, post.isPortrait) {
+            post.mediaUrl?.let { url ->
+                ImageRequest.Builder(context)
+                    .data(url)
+                    .size(720, if (post.isPortrait) 900 else 405)
+                    .allowHardware(true)
+                    .crossfade(false)
+                    .build()
+            }
+        }
+        if (mediaRequest != null) {
             AsyncImage(
-                model = url,
+                model = mediaRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

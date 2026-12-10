@@ -1,14 +1,18 @@
 package com.mut2.core.network
 
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.postgrest
+import io.ktor.client.call.body
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import javax.inject.Inject
 
-/** One row from public.get_mut2_feed(). Field names match the SQL columns. */
+/** One row from rank-feed or public.get_mut2_feed(). */
 @Serializable
 data class FeedPostDto(
     val id: String,
@@ -27,27 +31,44 @@ data class FeedPostDto(
     @SerialName("liked_by_me") val likedByMe: Boolean? = null,
 )
 
-/** Calls public.get_mut2_feed. Pass a null cursor for the first page. */
+@Serializable
+private data class RankedFeedResponse(
+    val items: List<FeedPostDto> = emptyList(),
+    val ranked: Boolean = false,
+    @SerialName("next_cursor") val nextCursor: String? = null,
+)
+
+/** Calls the Groq-backed rank-feed Edge Function, falling back to get_mut2_feed RPC if needed. */
 class FeedRemoteDataSource @Inject constructor(
     private val supabase: SupabaseClient,
 ) {
-    /**
-     * [cursorCreatedAt] is the created_at of the last item already shown.
-     * [cursorId] is accepted for the paging layer's signature; the server orders
-     * by created_at, so only the timestamp is sent.
-     */
     suspend fun fetchPage(
         cursorCreatedAt: String?,
         @Suppress("UNUSED_PARAMETER") cursorId: String?,
         limit: Int,
-    ): List<FeedPostDto> =
-        supabase.postgrest
-            .rpc(
-                function = "get_mut2_feed",
-                parameters = buildJsonObject {
-                    put("p_cursor", cursorCreatedAt)
-                    put("p_limit", limit)
+    ): List<FeedPostDto> {
+        return try {
+            val response = supabase.functions.invoke(
+                function = "rank-feed",
+                body = buildJsonObject {
+                    if (cursorCreatedAt != null) put("cursor", cursorCreatedAt)
+                    put("limit", limit)
                 },
+                headers = Headers.build {
+                    append(HttpHeaders.ContentType, "application/json")
+                }
             )
-            .decodeList<FeedPostDto>()
+            response.body<RankedFeedResponse>().items
+        } catch (_: Exception) {
+            supabase.postgrest
+                .rpc(
+                    function = "get_mut2_feed",
+                    parameters = buildJsonObject {
+                        put("p_cursor", cursorCreatedAt)
+                        put("p_limit", limit)
+                    },
+                )
+                .decodeList<FeedPostDto>()
+        }
+    }
 }

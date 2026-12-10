@@ -9,18 +9,24 @@ import androidx.paging.map
 import com.mut2.core.database.FeedRepository
 import com.mut2.core.database.PostEntity
 import com.mut2.core.database.PostInteractionRepository
+import com.mut2.core.network.CommentDto
+import com.mut2.core.network.CommentsRemoteDataSource
 import com.mut2.core.network.MediaUrls
 import com.mut2.core.network.StoriesRemoteDataSource
 import com.mut2.core.ui.model.Mut2StoryUi
+import com.mut2.feature.feed.model.CommentUiModel
 import com.mut2.feature.feed.model.FeedPostUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.OffsetDateTime
 import javax.inject.Inject
 
 @HiltViewModel
@@ -28,17 +34,21 @@ class FeedViewModel @Inject constructor(
     feedRepository: FeedRepository,
     private val interactions: PostInteractionRepository,
     private val storiesSource: StoriesRemoteDataSource,
+    private val commentsSource: CommentsRemoteDataSource,
 ) : ViewModel() {
 
-    /** Live, offline-first feed. Cached in viewModelScope so rotation does not refetch. */
     val posts: Flow<PagingData<FeedPostUiModel>> = feedRepository.feedPages()
         .map { pages -> pages.map { it.toFeedPostUiModel() } }
         .cachedIn(viewModelScope)
 
     private val _stories = MutableStateFlow<List<Mut2StoryUi>>(emptyList())
-
-    /** Active stories, one per author, newest first. */
     val stories: StateFlow<List<Mut2StoryUi>> = _stories.asStateFlow()
+
+    private val _activeComments = MutableStateFlow<List<CommentUiModel>>(emptyList())
+    val activeComments: StateFlow<List<CommentUiModel>> = _activeComments.asStateFlow()
+
+    private val _commentsLoading = MutableStateFlow(false)
+    val commentsLoading: StateFlow<Boolean> = _commentsLoading.asStateFlow()
 
     init {
         refreshStories()
@@ -54,27 +64,93 @@ class FeedViewModel @Inject constructor(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                // Keep the last list. The tray stays usable when the network drops.
+            } catch (_: Exception) {
             }
         }
     }
 
-    /**
-     * Saves a like or unlike. The card has already updated itself, and the repository
-     * updates the cache. If the save fails, the cache is rolled back and the card resets.
-     */
+    fun loadCommentsForPost(postId: String) {
+        _activeComments.value = emptyList()
+        _commentsLoading.value = true
+        viewModelScope.launch {
+            try {
+                val mapped = withContext(Dispatchers.IO) {
+                    commentsSource.fetchComments(postId = postId).items.map { it.toCommentUiModel() }
+                }
+                _activeComments.value = mapped
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            } finally {
+                _commentsLoading.value = false
+            }
+        }
+    }
+
+    fun submitComment(postId: String, text: String, justNowLabel: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+
+        val optimistic = CommentUiModel(
+            id = "local_${System.nanoTime()}",
+            username = "you",
+            avatarColor = Color(0xFF8B7CFF),
+            text = clean,
+            age = justNowLabel,
+            likeCount = 0L,
+        )
+        _activeComments.value = listOf(optimistic) + _activeComments.value
+
+        viewModelScope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    commentsSource.postComment(postId = postId, content = clean)
+                }
+                _activeComments.value = _activeComments.value.map {
+                    if (it.id == optimistic.id) saved.toCommentUiModel(fallbackUsername = "you") else it
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _activeComments.value = _activeComments.value.filterNot { it.id == optimistic.id }
+            }
+        }
+    }
+
     fun onLikeToggle(postId: String, liked: Boolean) {
         viewModelScope.launch {
             try {
                 interactions.setLiked(postId, liked)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                // Rolled back in the repository. Nothing else to do here.
+            } catch (_: Exception) {
             }
         }
     }
+}
+
+private fun CommentDto.toCommentUiModel(fallbackUsername: String = "user"): CommentUiModel {
+    val name = author?.username?.takeIf { it.isNotBlank() } ?: fallbackUsername
+    val ageLabel = try {
+        val mins = ((System.currentTimeMillis() - OffsetDateTime.parse(createdAt).toInstant().toEpochMilli()) / 60_000L).coerceAtLeast(0L)
+        when {
+            mins < 1L -> "now"
+            mins < 60L -> "${mins}m"
+            mins < 1440L -> "${mins / 60L}h"
+            mins < 10080L -> "${mins / 1440L}d"
+            else -> "${mins / 10080L}w"
+        }
+    } catch (_: Exception) {
+        "now"
+    }
+    return CommentUiModel(
+        id = id,
+        username = name,
+        avatarColor = colorFor(userId),
+        text = content,
+        age = ageLabel,
+        likeCount = (likesCount ?: 0).toLong(),
+    )
 }
 
 private fun PostEntity.toFeedPostUiModel(): FeedPostUiModel = FeedPostUiModel(
@@ -93,11 +169,9 @@ private fun PostEntity.toFeedPostUiModel(): FeedPostUiModel = FeedPostUiModel(
     isBookmarked = bookmarkedByMe,
     isPortrait = isPortrait,
     isVideo = isVideo,
-    // Gradient shown behind the image while it loads, or when there is no image.
     mediaStart = colorFor(id),
     mediaEnd = colorFor(id.reversed()),
 )
 
-/** Stable color derived from a seed string, so the same user or post always gets the same color. */
 private fun colorFor(seed: String): Color =
     Color(0xFF000000.toInt() or (seed.hashCode() and 0x00FFFFFF))

@@ -11,18 +11,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,20 +64,17 @@ private val DragHandleColor = Color(0xFF636366)
 private val LikedColor = Color(0xFFFF3040)
 private val EmojiReactions = listOf("❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂")
 
-/**
- * Instagram-style comments sheet. New comments are local state only for Phase 1.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Mut2CommentsBottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    initialComments: List<CommentUiModel> = FakeCommentsData.comments,
+    comments: List<CommentUiModel> = FakeCommentsData.comments,
+    loading: Boolean = false,
+    onSendComment: (String) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val comments = remember { mutableStateListOf<CommentUiModel>().apply { addAll(initialComments) } }
     var draft by remember { mutableStateOf("") }
-    val justNow = stringResource(R.string.time_just_now)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -101,30 +98,26 @@ fun Mut2CommentsBottomSheet(
             }
             HorizontalDivider(thickness = 0.5.dp, color = DividerColor)
 
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                items(items = comments, key = { it.id }) { comment ->
-                    CommentRow(
-                        comment = comment,
-                        onLikeClick = {
-                            val index = comments.indexOfFirst { it.id == comment.id }
-                            if (index >= 0) {
-                                val current = comments[index]
-                                comments[index] = current.copy(
-                                    isLiked = !current.isLiked,
-                                    likeCount = current.likeCount + (if (current.isLiked) -1L else 1L),
-                                )
-                            }
-                        },
-                    )
+            if (loading && comments.isEmpty()) {
+               Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(color = Mut2TextPrimary, strokeWidth = 2.dp)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    items(items = comments, key = { it.id }) { comment ->
+                        CommentRow(comment = comment)
+                    }
                 }
             }
 
             HorizontalDivider(thickness = 0.5.dp, color = DividerColor)
 
-            // Sticky composer: stays above the keyboard and the gesture bar.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -150,8 +143,8 @@ fun Mut2CommentsBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AvatarCircle(
-                        username = FakeCommentsData.currentUsername,
-                        color = FakeCommentsData.currentUserAvatarColor,
+                        username = "you",
+                        color = Color(0xFF8B7CFF),
                         size = 34.dp,
                         fontSize = 13.sp,
                     )
@@ -187,17 +180,10 @@ fun Mut2CommentsBottomSheet(
                             SendButton(
                                 onClick = {
                                     val text = draft.trim()
-                                    comments.add(
-                                        CommentUiModel(
-                                            id = "c_${System.nanoTime()}",
-                                            username = FakeCommentsData.currentUsername,
-                                            avatarColor = FakeCommentsData.currentUserAvatarColor,
-                                            text = text,
-                                            age = justNow,
-                                            likeCount = 0L,
-                                        ),
-                                    )
-                                    draft = ""
+                                    if (text.isNotEmpty()) {
+                                        onSendComment(text)
+                                        draft = ""
+                                    }
                                 },
                             )
                         }
@@ -220,10 +206,10 @@ private fun DragHandle() {
 }
 
 @Composable
-private fun CommentRow(
-    comment: CommentUiModel,
-    onLikeClick: () -> Unit,
-) {
+private fun CommentRow(comment: CommentUiModel) {
+    var liked by remember(comment.id) { mutableStateOf(comment.isLiked) }
+    var count by remember(comment.id) { mutableStateOf(comment.likeCount) }
+
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.Top,
@@ -271,15 +257,18 @@ private fun CommentRow(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 painter = painterResource(
-                    if (comment.isLiked) CoreR.drawable.ic_mut2_heart_filled else CoreR.drawable.ic_mut2_heart_outline,
+                    if (liked) CoreR.drawable.ic_mut2_heart_filled else CoreR.drawable.ic_mut2_heart_outline,
                 ),
                 contentDescription = stringResource(CoreR.string.action_like),
-                tint = if (comment.isLiked) LikedColor else SecondaryText,
-                modifier = Modifier.size(16.dp).clickable(onClick = onLikeClick),
+                tint = if (liked) LikedColor else SecondaryText,
+                modifier = Modifier.size(16.dp).clickable {
+                    liked = !liked
+                    count += if (liked) 1L else -1L
+                },
             )
-            if (comment.likeCount > 0L) {
+            if (count > 0L) {
                 Text(
-                    text = NumberFormat.getIntegerInstance().format(comment.likeCount),
+                    text = NumberFormat.getIntegerInstance().format(count),
                     color = SecondaryText,
                     fontSize = 11.sp,
                 )

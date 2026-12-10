@@ -8,9 +8,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.mut2.feature.feed.viewmodel.FeedViewModel
 
-/**
- * Connects the home screen to live posts and live stories.
- */
 @Composable
 fun HomeFeedRoute(
     hasNotifications: Boolean,
@@ -21,13 +18,20 @@ fun HomeFeedRoute(
 ) {
     val posts = viewModel.posts.collectAsLazyPagingItems()
     val stories by viewModel.stories.collectAsState()
+    val activeComments by viewModel.activeComments.collectAsState()
+    val commentsLoading by viewModel.commentsLoading.collectAsState()
+
     HomeFeedScreen(
         stories = stories,
         posts = posts,
+        activeComments = activeComments,
+        commentsLoading = commentsLoading,
         hasNotifications = hasNotifications,
         onCreateClick = onCreateClick,
         onNotificationsClick = onNotificationsClick,
         onLikeToggle = viewModel::onLikeToggle,
+        onOpenComments = viewModel::loadCommentsForPost,
+        onSubmitComment = viewModel::submitComment,
         modifier = modifier,
     )
 }
