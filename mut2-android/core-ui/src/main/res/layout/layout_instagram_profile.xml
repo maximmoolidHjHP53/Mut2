@@ -41,7 +41,7 @@
                 android:layout_marginStart="4dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_mut2_chevron_down"
-                app:tint="#F5F5F5" />
+                android:tint="#F5F5F5" />
 
             <View
                 android:layout_width="0dp"
@@ -57,7 +57,7 @@
                 android:contentDescription="@string/tab_create"
                 android:padding="5dp"
                 android:src="@drawable/ic_mut2_plus"
-                app:tint="#F5F5F5" />
+                android:tint="#F5F5F5" />
 
             <ImageButton
                 android:id="@+id/btn_profile_settings_menu"
@@ -67,7 +67,7 @@
                 android:contentDescription="@string/settings_title"
                 android:padding="5dp"
                 android:src="@drawable/ic_mut2_more"
-                app:tint="#F5F5F5" />
+                android:tint="#F5F5F5" />
         </LinearLayout>
 
         <!-- Header Row: 86dp Circle Profile Picture + Posts / Followers / Following Stats -->
@@ -103,7 +103,7 @@
                     android:contentDescription="@null"
                     android:padding="4dp"
                     android:src="@drawable/ic_mut2_plus"
-                    app:tint="#FFFFFF" />
+                    android:tint="#FFFFFF" />
             </FrameLayout>
 
             <LinearLayout
@@ -295,7 +295,7 @@
                             android:layout_gravity="center"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_mut2_plus"
-                            app:tint="#F5F5F5" />
+                            android:tint="#F5F5F5" />
                     </FrameLayout>
 
                     <TextView
@@ -334,7 +334,7 @@
                     android:layout_gravity="center"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_explore"
-                    app:tint="#F5F5F5" />
+                    android:tint="#F5F5F5" />
 
                 <View
                     android:layout_width="match_parent"
@@ -355,7 +355,7 @@
                     android:layout_gravity="center"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_profile"
-                    app:tint="#8E8E93" />
+                    android:tint="#8E8E93" />
             </FrameLayout>
         </LinearLayout>
 
