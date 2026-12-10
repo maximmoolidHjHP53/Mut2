@@ -51,10 +51,9 @@ class CommentsRemoteDataSource @Inject constructor(
             append("&limit=").append(limit)
             if (cursor != null) append("&cursor=").append(cursor)
         }
-        val response = supabase.functions.invoke(
-            function = query,
-            method = HttpMethod.Get,
-        )
+        val response = supabase.functions.invoke(function = query) {
+            method = HttpMethod.Get
+        }
         return response.body<CommentsPageResponse>()
     }
 
