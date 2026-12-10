@@ -5,13 +5,13 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -52,8 +52,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -85,6 +88,7 @@ import coil3.request.crossfade
 import com.mut2.core.ui.R as CoreR
 import com.mut2.core.ui.components.Mut2ScreenScaffold
 import com.mut2.core.ui.theme.Mut2Black
+import com.mut2.core.ui.theme.Mut2Scrim
 import com.mut2.core.ui.theme.Mut2TextPrimary
 import com.mut2.feature.create.viewmodel.CreatePostViewModel
 import com.mut2.feature.create.viewmodel.PickedMediaItem
@@ -276,6 +280,72 @@ private fun MediaVisual(
 }
 
 @Composable
+private fun InstagramVideoPreviewPlayer(
+    uri: Uri,
+    muted: Boolean,
+    onToggleMute: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayerRef by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+
+    DisposableEffect(muted, mediaPlayerRef) {
+        val vol = if (muted) 0f else 1f
+        runCatching { mediaPlayerRef?.setVolume(vol, vol) }
+        onDispose {}
+    }
+
+    DisposableEffect(uri) {
+        onDispose {
+            runCatching { videoViewRef?.stopPlayback() }
+            videoViewRef = null
+            mediaPlayerRef = null
+        }
+    }
+
+    Box(modifier = modifier.clickable(onClick = onToggleMute)) {
+        key(uri) {
+            AndroidView(
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        videoViewRef = this
+                        setVideoURI(uri)
+                        setOnPreparedListener { mp ->
+                            mediaPlayerRef = mp
+                            mp.isLooping = true
+                            val vol = if (muted) 0f else 1f
+                            mp.setVolume(vol, vol)
+                            start()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(12.dp)
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(Mut2Scrim)
+                .clickable(onClick = onToggleMute),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(
+                    if (muted) CoreR.drawable.ic_mut2_mute else CoreR.drawable.ic_mut2_volume,
+                ),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun InstagramCustomMediaPicker(
     selectedItems: MutableList<PickedMediaItem>,
     onClose: () -> Unit,
@@ -285,6 +355,7 @@ private fun InstagramCustomMediaPicker(
     val context = LocalContext.current
     var hasPermission by remember { mutableStateOf(hasAllMediaPermissions(context)) }
     var multiSelectEnabled by remember { mutableStateOf(false) }
+    var previewMuted by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -372,6 +443,7 @@ private fun InstagramCustomMediaPicker(
                     }
                 }
             } else {
+                // Top Live Preview: Plays video in a loop when video is selected, or displays image
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -380,27 +452,19 @@ private fun InstagramCustomMediaPicker(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (previewItem != null) {
-                        MediaVisual(
-                            item = previewItem,
-                            sizePx = 720,
-                            modifier = Modifier.fillMaxSize(),
-                        )
                         if (previewItem.isVideo) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(12.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xAA000000))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            ) {
-                                Text(
-                                    text = formatDuration(previewItem.durationMs),
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
+                            InstagramVideoPreviewPlayer(
+                                uri = previewItem.uri,
+                                muted = previewMuted,
+                                onToggleMute = { previewMuted = !previewMuted },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            MediaVisual(
+                                item = previewItem,
+                                sizePx = 720,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
                     }
                 }
