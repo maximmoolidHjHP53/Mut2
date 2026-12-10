@@ -6,6 +6,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// CI decodes the release keystore into app/mut2-release.jks.
+// Local builds have no keystore, so they fall back to the default debug signing.
+val releaseKeystore = file("mut2-release.jks")
+val hasReleaseKeystore = releaseKeystore.exists()
+
 android {
     namespace = "com.mut2.app"
     compileSdk = 34
@@ -18,9 +23,24 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("mut2") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (hasReleaseKeystore) signingConfig = signingConfigs.getByName("mut2")
+        }
         release {
             isMinifyEnabled = false
+            if (hasReleaseKeystore) signingConfig = signingConfigs.getByName("mut2")
         }
     }
 
@@ -41,13 +61,15 @@ android {
 dependencies {
     implementation(project(":core-network"))
     implementation(project(":core-database"))
+    implementation(project(":core-ui"))
+    implementation(project(":feature-feed"))
+    implementation(project(":feature-reels"))
+    implementation(project(":feature-auth"))
+
     implementation("com.google.dagger:hilt-android:2.51.1")
     ksp("com.google.dagger:hilt-compiler:2.51.1")
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
-    implementation(project(":feature-feed"))
-    implementation(project(":feature-reels"))
-    implementation(project(":feature-reels"))
-    implementation(project(":core-ui"))
+
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.navigation:navigation-compose:2.8.2")
