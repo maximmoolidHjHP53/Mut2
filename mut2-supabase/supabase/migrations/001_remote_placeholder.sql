@@ -1,0 +1,2 @@
+-- History placeholder: this version was applied to the live database outside the CLI.
+-- It does nothing when run. See SCHEMA_AUDIT.md for the live schema.
