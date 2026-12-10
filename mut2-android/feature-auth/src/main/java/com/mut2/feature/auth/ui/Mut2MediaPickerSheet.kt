@@ -197,7 +197,6 @@ fun Mut2MediaPickerSheet(
                                 model = ImageRequest.Builder(context)
                                     .data(photo.uri)
                                     .size(THUMBNAIL_PX)
-                                    .crossfade(false)
                                     .build(),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
