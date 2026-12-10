@@ -53,7 +53,6 @@ import com.mut2.core.ui.R as CoreR
 import com.mut2.core.ui.theme.Mut2TextPrimary
 import com.mut2.feature.feed.R
 import com.mut2.feature.feed.model.CommentUiModel
-import com.mut2.feature.feed.model.FakeCommentsData
 import java.text.NumberFormat
 
 private val SheetBackground = Color(0xFF1C1C1E)
@@ -69,7 +68,7 @@ private val EmojiReactions = listOf("❤️", "🙌", "🔥", "👏", "😢", "�
 fun Mut2CommentsBottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    comments: List<CommentUiModel> = FakeCommentsData.comments,
+    comments: List<CommentUiModel> = emptyList(),
     loading: Boolean = false,
     onSendComment: (String) -> Unit = {},
 ) {
@@ -104,6 +103,17 @@ fun Mut2CommentsBottomSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(color = Mut2TextPrimary, strokeWidth = 2.dp)
+                }
+            } else if (comments.isEmpty()) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.cm_placeholder),
+                        color = SecondaryText,
+                        fontSize = 14.sp,
+                    )
                 }
             } else {
                 LazyColumn(

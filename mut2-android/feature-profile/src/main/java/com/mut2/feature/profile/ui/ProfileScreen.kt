@@ -157,7 +157,7 @@ fun InstagramProfileScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = state.username.ifBlank { "mut2" },
+                    text = state.username,
                     color = Mut2TextPrimary,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,

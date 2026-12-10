@@ -1,6 +1,7 @@
 package com.mut2.app.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,24 +15,37 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.crossfade
 import com.mut2.app.diagnosis.Mut2DiagnosisScreen
 import com.mut2.app.feature.home.HomeScreen
 import com.mut2.core.ui.components.Mut2Avatar
@@ -41,16 +55,19 @@ import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.core.ui.theme.Mut2Dimens
 import com.mut2.feature.create.ui.CreatePostRoute
 import com.mut2.feature.profile.ui.ProfileRoute
+import com.mut2.feature.profile.viewmodel.ProfileViewModel
 
 @Composable
-fun Mut2App() {
+fun Mut2App(
+    profileViewModel: ProfileViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val profileState by profileViewModel.state.collectAsState()
 
-    // Automatically opens Diagnosis screen if a crash was captured on the previous session!
-    var diagnosisOpen by remember { mutableStateOf(true) }
+    var diagnosisOpen by remember { mutableStateOf(CrashVault.getLastCrash(context) != null) }
 
     if (diagnosisOpen) {
         Mut2DiagnosisScreen(onClose = { diagnosisOpen = false })
@@ -58,6 +75,9 @@ fun Mut2App() {
     }
 
     fun navigateTo(destination: Mut2Destination) {
+        if (destination == Mut2Destination.Profile) {
+            profileViewModel.refresh()
+        }
         navController.navigate(destination.route) {
             popUpTo(navController.graph.startDestinationId) {
                 saveState = true
@@ -72,6 +92,8 @@ fun Mut2App() {
         bottomBar = {
             Mut2BottomBar(
                 currentRoute = currentRoute,
+                avatarUrl = profileState.avatarUrl,
+                username = profileState.username,
                 onSelect = { navigateTo(it) },
             )
         },
@@ -90,12 +112,16 @@ fun Mut2App() {
             composable(Mut2Destination.Profile.route) {
                 ProfileRoute(
                     onCreateClick = { navigateTo(Mut2Destination.Create) },
+                    viewModel = profileViewModel,
                 )
             }
             composable(Mut2Destination.Create.route) {
                 CreatePostRoute(
                     onClose = { navController.popBackStack() },
-                    onPostPublished = { navigateTo(Mut2Destination.Home) },
+                    onPostPublished = {
+                        profileViewModel.refresh()
+                        navigateTo(Mut2Destination.Home)
+                    },
                 )
             }
             Mut2Destination.tabs
@@ -112,8 +138,22 @@ fun Mut2App() {
 @Composable
 private fun Mut2BottomBar(
     currentRoute: String?,
+    avatarUrl: String?,
+    username: String,
     onSelect: (Mut2Destination) -> Unit,
 ) {
+    val context = LocalContext.current
+    val avatarRequest = remember(avatarUrl) {
+        avatarUrl?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(96, 96)
+                .allowHardware(true)
+                .crossfade(false)
+                .build()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -135,7 +175,36 @@ private fun Mut2BottomBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (destination == Mut2Destination.Profile) {
-                        Mut2Avatar(size = Mut2Dimens.BottomIconSize)
+                        val ringModifier = if (selected) {
+                            Modifier.border(1.5.dp, Color.White, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                        Mut2Avatar(
+                            size = Mut2Dimens.BottomIconSize,
+                            modifier = ringModifier,
+                        ) {
+                            if (avatarRequest != null) {
+                                AsyncImage(
+                                    model = avatarRequest,
+                                    contentDescription = stringResource(destination.labelRes),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                )
+                            } else if (username.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = username.first().uppercaseChar().toString(),
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
                     } else {
                         val selectedRes = destination.selectedIconRes
                         val iconRes = if (selected && selectedRes != null) selectedRes else destination.iconRes

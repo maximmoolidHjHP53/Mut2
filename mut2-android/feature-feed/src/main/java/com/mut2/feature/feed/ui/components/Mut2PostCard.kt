@@ -1,5 +1,7 @@
 package com.mut2.feature.feed.ui.components
 
+import android.net.Uri
+import android.widget.VideoView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
@@ -24,7 +26,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -46,12 +51,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -60,7 +64,6 @@ import com.mut2.core.ui.R as CoreR
 import com.mut2.core.ui.theme.Mut2Scrim
 import com.mut2.core.ui.theme.Mut2TextPrimary
 import com.mut2.core.ui.theme.Mut2TextStyles
-import com.mut2.core.ui.theme.Mut2Theme
 import com.mut2.feature.feed.R
 import com.mut2.feature.feed.model.FeedPostUiModel
 import kotlinx.coroutines.launch
@@ -76,17 +79,6 @@ private val CaptionStyle = TextStyle(
     color = Mut2TextPrimary,
 )
 
-/**
- * One feed post: header, media, action bar, caption and timestamp.
- *
- * Like state is kept here so the heart responds at once. [onLikeToggle] saves the change.
- * When the saved state changes (for example after a rollback), the card resets to it.
- * Bookmark and mute are still local UI state.
- *
- * Performance: gradients, count formatters and the caption annotated string are
- * built once per input and reused across recompositions. The like animation is read
- * inside graphicsLayer, so it redraws without recomposing the card.
- */
 @Composable
 fun Mut2PostCard(
     post: FeedPostUiModel,
@@ -99,7 +91,6 @@ fun Mut2PostCard(
     val scope = rememberCoroutineScope()
     val likeScale = remember { Animatable(1f) }
 
-    // Keyed on the saved values, so a rollback or refresh replaces the local state.
     val likedState = remember(post.id, post.isLiked) { mutableStateOf(post.isLiked) }
     val likesState = remember(post.id, post.likeCount) { mutableLongStateOf(post.likeCount) }
     var bookmarked by remember(post.id) { mutableStateOf(post.isBookmarked) }
@@ -211,7 +202,6 @@ private fun PostMedia(
     muted: Boolean,
     onMuteToggle: () -> Unit,
 ) {
-    // Built once per post, not on every recomposition.
     val mediaBrush = remember(post.mediaStart, post.mediaEnd) {
         Brush.linearGradient(listOf(post.mediaStart, post.mediaEnd))
     }
@@ -222,10 +212,18 @@ private fun PostMedia(
             .aspectRatio(if (post.isPortrait) 4f / 5f else 16f / 9f)
             .background(mediaBrush),
     ) {
-        // The gradient stays behind the image as the loading placeholder.
         val context = LocalContext.current
-        val mediaRequest = remember(post.mediaUrl, post.isPortrait) {
-            post.mediaUrl?.let { url ->
+        val url = post.mediaUrl
+
+        if (url != null && post.isVideo) {
+            FeedVideoPlayer(
+                videoUrl = url,
+                muted = muted,
+                onToggleMute = onMuteToggle,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (url != null) {
+            val mediaRequest = remember(url, post.isPortrait) {
                 ImageRequest.Builder(context)
                     .data(url)
                     .size(720, if (post.isPortrait) 900 else 405)
@@ -233,8 +231,6 @@ private fun PostMedia(
                     .crossfade(false)
                     .build()
             }
-        }
-        if (mediaRequest != null) {
             AsyncImage(
                 model = mediaRequest,
                 contentDescription = null,
@@ -281,6 +277,51 @@ private fun PostMedia(
 }
 
 @Composable
+private fun FeedVideoPlayer(
+    videoUrl: String,
+    muted: Boolean,
+    onToggleMute: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayerRef by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+
+    DisposableEffect(muted, mediaPlayerRef) {
+        val vol = if (muted) 0f else 1f
+        runCatching { mediaPlayerRef?.setVolume(vol, vol) }
+        onDispose {}
+    }
+
+    DisposableEffect(videoUrl) {
+        onDispose {
+            runCatching { videoViewRef?.stopPlayback() }
+            videoViewRef = null
+            mediaPlayerRef = null
+        }
+    }
+
+    key(videoUrl) {
+        AndroidView(
+            factory = { ctx ->
+                VideoView(ctx).apply {
+                    videoViewRef = this
+                    setVideoURI(Uri.parse(videoUrl))
+                    setOnPreparedListener { mp ->
+                        mediaPlayerRef = mp
+                        mp.isLooping = true
+                        val vol = if (muted) 0f else 1f
+                        mp.setVolume(vol, vol)
+                        start()
+                    }
+                    setOnClickListener { onToggleMute() }
+                }
+            },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
 private fun PostActionBar(
     liked: Boolean,
     likes: Long,
@@ -293,7 +334,6 @@ private fun PostActionBar(
     onShareClick: () -> Unit,
     onBookmarkClick: () -> Unit,
 ) {
-    // The scale is read in the draw phase, so the bounce does not recompose the bar.
     val likeModifier = remember(likeScale) {
         Modifier.graphicsLayer {
             scaleX = likeScale.value
@@ -359,7 +399,6 @@ private fun ActionItem(
     onClick: () -> Unit,
     iconModifier: Modifier = Modifier,
 ) {
-    // One formatter per item instance; the formatted text is recomputed only when count changes.
     val formatter = remember { NumberFormat.getIntegerInstance() }
     val countText = remember(count) { formatter.format(count) }
 
@@ -422,6 +461,17 @@ private fun AvatarBadge(
     fontSize: TextUnit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val req = remember(imageUrl) {
+        imageUrl?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(120, 120)
+                .allowHardware(true)
+                .crossfade(false)
+                .build()
+        }
+    }
     Box(
         modifier = modifier
             .size(size)
@@ -430,9 +480,9 @@ private fun AvatarBadge(
             .border(1.dp, AvatarBorder, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (imageUrl != null) {
+        if (req != null) {
             AsyncImage(
-                model = imageUrl,
+                model = req,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -463,43 +513,3 @@ private fun relativeTime(ageMinutes: Long): String = when {
         pluralStringResource(R.plurals.time_days_ago, days, days)
     }
 }
-
-@Preview(name = "Post card - English", showBackground = true, backgroundColor = 0xFF000000)
-@Composable
-private fun Mut2PostCardPreviewEnglish() {
-    Mut2Theme {
-        Mut2PostCard(post = previewPost("river.notes", "Golden hour on the ridge.", isPortrait = false))
-    }
-}
-
-@Preview(
-    name = "Post card - Arabic RTL",
-    showBackground = true,
-    backgroundColor = 0xFF000000,
-    locale = "ar",
-)
-@Composable
-private fun Mut2PostCardPreviewArabic() {
-    Mut2Theme {
-        Mut2PostCard(post = previewPost("sara_alwan", "Good morning from Amman.", isPortrait = true))
-    }
-}
-
-/** Sample post for previews only. The app never shows this. */
-private fun previewPost(name: String, caption: String, isPortrait: Boolean) = FeedPostUiModel(
-    id = name,
-    username = name,
-    avatarColor = Color(0xFF3D5A80),
-    audioLabel = null,
-    caption = caption,
-    ageMinutes = 45L,
-    likeCount = 312L,
-    commentCount = 12L,
-    shareCount = 3L,
-    isLiked = false,
-    isBookmarked = false,
-    isPortrait = isPortrait,
-    isVideo = false,
-    mediaStart = Color(0xFF0D1B2A),
-    mediaEnd = Color(0xFFE76F51),
-)
