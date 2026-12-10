@@ -163,7 +163,7 @@ fun Mut2DiagnosisScreen(
             for (tag in locales) {
                 val ok = runCatching {
                     val cfg = Configuration(context.resources.configuration)
-                    cfg.setLocale(Locale.forLanguageTags(tag))
+                    cfg.setLocale(Locale.forLanguageTag(tag))
                     val locCtx = context.createConfigurationContext(cfg)
                     val homeStr = locCtx.getString(CoreR.string.tab_home)
                     val profStr = locCtx.getString(CoreR.string.tab_profile)
