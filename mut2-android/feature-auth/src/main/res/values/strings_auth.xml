@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_title_signin">Sign in</string>
+    <string name="auth_title_signup">Create account</string>
+    <string name="auth_title_forgot">Reset password</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_action_signin">Sign in</string>
+    <string name="auth_action_signup">Sign up</string>
+    <string name="auth_action_reset">Send reset link</string>
+    <string name="auth_switch_to_signup">Don\'t have an account? Sign up</string>
+    <string name="auth_switch_to_signin">Already have an account? Sign in</string>
+    <string name="auth_forgot">Forgot password?</string>
+    <string name="auth_back">Back</string>
+    <string name="auth_or">or</string>
+    <string name="auth_continue_google">Continue with Google</string>
+    <string name="auth_reset_sent">Check your email for a reset link.</string>
+    <string name="auth_confirm_email">Check your email to confirm your account.</string>
+    <string name="auth_error_invalid">Enter a valid email and a password of at least 6 characters.</string>
+    <string name="auth_error_generic">Something went wrong. Please try again.</string>
+    <string name="profile_title">Set up your profile</string>
+    <string name="profile_username">Username</string>
+    <string name="profile_full_name">Full name</string>
+    <string name="profile_bio">Bio</string>
+    <string name="profile_save">Continue</string>
+    <string name="profile_error_username">Use 3–30 letters, numbers, dots or underscores.</string>
+    <string name="profile_error_taken">That username is taken.</string>
+</resources>

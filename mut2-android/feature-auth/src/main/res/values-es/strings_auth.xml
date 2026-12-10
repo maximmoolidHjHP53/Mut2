@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_title_signin">Iniciar sesión</string>
+    <string name="auth_title_signup">Crear cuenta</string>
+    <string name="auth_title_forgot">Restablecer contraseña</string>
+    <string name="auth_email">Correo electrónico</string>
+    <string name="auth_password">Contraseña</string>
+    <string name="auth_action_signin">Iniciar sesión</string>
+    <string name="auth_action_signup">Registrarse</string>
+    <string name="auth_action_reset">Enviar enlace</string>
+    <string name="auth_switch_to_signup">¿No tienes cuenta? Regístrate</string>
+    <string name="auth_switch_to_signin">¿Ya tienes cuenta? Inicia sesión</string>
+    <string name="auth_forgot">¿Olvidaste tu contraseña?</string>
+    <string name="auth_back">Volver</string>
+    <string name="auth_or">o</string>
+    <string name="auth_continue_google">Continuar con Google</string>
+    <string name="auth_reset_sent">Revisa tu correo para ver el enlace de restablecimiento.</string>
+    <string name="auth_confirm_email">Revisa tu correo para confirmar tu cuenta.</string>
+    <string name="auth_error_invalid">Introduce un correo válido y una contraseña de al menos 6 caracteres.</string>
+    <string name="auth_error_generic">Algo salió mal. Inténtalo de nuevo.</string>
+    <string name="profile_title">Configura tu perfil</string>
+    <string name="profile_username">Nombre de usuario</string>
+    <string name="profile_full_name">Nombre completo</string>
+    <string name="profile_bio">Biografía</string>
+    <string name="profile_save">Continuar</string>
+    <string name="profile_error_username">Usa de 3 a 30 letras, números, puntos o guiones bajos.</string>
+    <string name="profile_error_taken">Ese nombre de usuario ya está en uso.</string>
+</resources>

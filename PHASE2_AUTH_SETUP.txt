@@ -1,0 +1,27 @@
+AUTH BATCH: APPLY THESE STEPS AFTER UNZIPPING
+
+1. mut2-android/settings.gradle.kts
+   Add this line with the other includes:
+       include(":feature-auth")
+
+2. mut2-android/app/build.gradle.kts
+   Add to the dependencies { } block:
+       implementation(project(":feature-auth"))
+
+3. mut2-android/app/src/main/java/com/mut2/app/MainActivity.kt
+   Wrap the existing setContent content in AuthRoot:
+       import com.mut2.feature.auth.ui.AuthRoot
+       setContent {
+           AuthRoot {
+               // existing content (Mut2NavHost etc.) goes here, unchanged
+           }
+       }
+   AuthRoot shows sign-in, then profile setup, and only then your app.
+
+4. ~/.gradle/gradle.properties (Termux, local builds only)
+   Add:
+       GOOGLE_WEB_CLIENT_ID=<web client id>.apps.googleusercontent.com
+
+5. Supabase migration: see SETUP_AUTH.md step 7.
+
+Not in this batch: keystore release signing in app/build.gradle.kts, and avatar upload to the avatars bucket.

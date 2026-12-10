@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_title_signin">Se connecter</string>
+    <string name="auth_title_signup">Créer un compte</string>
+    <string name="auth_title_forgot">Réinitialiser le mot de passe</string>
+    <string name="auth_email">E-mail</string>
+    <string name="auth_password">Mot de passe</string>
+    <string name="auth_action_signin">Se connecter</string>
+    <string name="auth_action_signup">S\'inscrire</string>
+    <string name="auth_action_reset">Envoyer le lien</string>
+    <string name="auth_switch_to_signup">Pas de compte ? Inscrivez-vous</string>
+    <string name="auth_switch_to_signin">Déjà un compte ? Connectez-vous</string>
+    <string name="auth_forgot">Mot de passe oublié ?</string>
+    <string name="auth_back">Retour</string>
+    <string name="auth_or">ou</string>
+    <string name="auth_continue_google">Continuer avec Google</string>
+    <string name="auth_reset_sent">Consultez vos e-mails pour le lien de réinitialisation.</string>
+    <string name="auth_confirm_email">Consultez vos e-mails pour confirmer votre compte.</string>
+    <string name="auth_error_invalid">Saisissez un e-mail valide et un mot de passe d\'au moins 6 caractères.</string>
+    <string name="auth_error_generic">Une erreur est survenue. Réessayez.</string>
+    <string name="profile_title">Configurez votre profil</string>
+    <string name="profile_username">Nom d\'utilisateur</string>
+    <string name="profile_full_name">Nom complet</string>
+    <string name="profile_bio">Bio</string>
+    <string name="profile_save">Continuer</string>
+    <string name="profile_error_username">Utilisez 3 à 30 lettres, chiffres, points ou tirets bas.</string>
+    <string name="profile_error_taken">Ce nom d\'utilisateur est déjà pris.</string>
+</resources>

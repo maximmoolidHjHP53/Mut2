@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_title_signin">Mag-sign in</string>
+    <string name="auth_title_signup">Gumawa ng account</string>
+    <string name="auth_title_forgot">I-reset ang password</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_action_signin">Mag-sign in</string>
+    <string name="auth_action_signup">Mag-sign up</string>
+    <string name="auth_action_reset">Ipadala ang reset link</string>
+    <string name="auth_switch_to_signup">Wala pang account? Mag-sign up</string>
+    <string name="auth_switch_to_signin">May account na? Mag-sign in</string>
+    <string name="auth_forgot">Nakalimutan ang password?</string>
+    <string name="auth_back">Bumalik</string>
+    <string name="auth_or">o</string>
+    <string name="auth_continue_google">Magpatuloy gamit ang Google</string>
+    <string name="auth_reset_sent">Tingnan ang iyong email para sa reset link.</string>
+    <string name="auth_confirm_email">Tingnan ang iyong email para kumpirmahin ang account.</string>
+    <string name="auth_error_invalid">Maglagay ng tamang email at password na hindi bababa sa 6 na character.</string>
+    <string name="auth_error_generic">May nangyaring mali. Subukan ulit.</string>
+    <string name="profile_title">I-set up ang iyong profile</string>
+    <string name="profile_username">Username</string>
+    <string name="profile_full_name">Buong pangalan</string>
+    <string name="profile_bio">Bio</string>
+    <string name="profile_save">Magpatuloy</string>
+    <string name="profile_error_username">Gumamit ng 3–30 letra, numero, tuldok o underscore.</string>
+    <string name="profile_error_taken">Kinuha na ang username na iyon.</string>
+</resources>
