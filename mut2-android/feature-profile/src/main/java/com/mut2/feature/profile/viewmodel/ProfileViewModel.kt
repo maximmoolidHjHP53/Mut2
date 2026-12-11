@@ -59,7 +59,6 @@ private data class UserPostGridRow(
 private data class HighlightRow(
     val id: String,
     val title: String? = null,
-    @SerialName("cover_image_url") val coverImageUrl: String? = null,
 )
 
 @Immutable data class ProfileHighlightUi(val id: String, val title: String, val coverUrl: String?)
@@ -93,10 +92,11 @@ class ProfileViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(
         ProfileUiState(
+            userId = supabase.auth.currentUserOrNull()?.id.orEmpty(),
             username = Mut2StartupCache.getCachedUsername(context),
-            avatarUrl = Mut2StartupCache.getCachedAvatarUrl(context, uid),
-            backgroundUrl = Mut2StartupCache.getCachedBackgroundUrl(context, uid),
-            backgroundType = Mut2StartupCache.getCachedBackgroundType(context, uid),
+            avatarUrl = Mut2StartupCache.getCachedAvatarUrl(context),
+            backgroundUrl = Mut2StartupCache.getCachedBackgroundUrl(context),
+            backgroundType = Mut2StartupCache.getCachedBackgroundType(context),
         )
     )
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
@@ -106,10 +106,10 @@ class ProfileViewModel @Inject constructor(
             supabase.auth.sessionStatus.collect { status ->
                 when (status) {
                     is SessionStatus.Authenticated -> {
-                        val uid = status.session.user?.id
+                        val uid = status.session.user?.id.orEmpty()
                         Mut2StartupCache.setActiveUser(context, uid)
                         if (_state.value.userId.isNotBlank() && _state.value.userId != uid) {
-                            _state.value = ProfileUiState(userId = uid.orEmpty())
+                            _state.value = ProfileUiState(userId = uid)
                         }
                         refresh()
                     }
@@ -170,7 +170,6 @@ class ProfileViewModel @Inject constructor(
                 val resolvedUsername = profile?.username?.takeIf { it.isNotBlank() } ?: emailPrefix
                 val resolvedFullName = profile?.fullName.orEmpty()
 
-                // Strictly use this user's own Supabase row (never inherit another account's cached media)
                 val rawSupabaseAvatar = profile?.profileImageUrl?.takeUnless { Mut2StartupCache.isGooglePhoto(it) }
                 val resolvedAvatarUrl = MediaUrls.publicUrl(rawSupabaseAvatar, "avatars")
 
@@ -195,7 +194,7 @@ class ProfileViewModel @Inject constructor(
                         followersCount = profile?.followersCount ?: 0,
                         followingCount = profile?.followingCount ?: 0,
                         highlights = userHighlights.map { h ->
-                            ProfileHighlightUi(h.id, h.title?.takeIf { t -> t.isNotBlank() } ?: "Highlight", MediaUrls.publicUrl(h.coverImageUrl, "stories"))
+                            ProfileHighlightUi(h.id, h.title?.takeIf { t -> t.isNotBlank() } ?: "Highlight", null)
                         },
                         posts = userPosts.map { row ->
                             ProfileGridPostUi(row.id, MediaUrls.publicUrl(row.imageUrl, "posts"), row.mediaType == "video")
@@ -228,7 +227,7 @@ class ProfileViewModel @Inject constructor(
                     if (newAvatarUri != null) {
                         val bytes = encodeJpeg(newAvatarUri, 512, square = true)
                         val localFile = File(cacheDir, "avatar_$stamp.jpg").apply { writeBytes(bytes) }
-                        Mut2StartupCache.saveLocalCachedMedia(context, localAvatarPath = localFile.absolutePath)
+                        Mut2StartupCache.saveLocalCachedMedia(context, localAvatarPath = localFile.absolutePath, uid = uid)
                         finalAvatarUrl = localFile.absolutePath
 
                         val path = "$uid/avatar_$stamp.jpg"
@@ -236,7 +235,7 @@ class ProfileViewModel @Inject constructor(
                         MediaUrls.publicUrl(path, "avatars")?.let { base ->
                             val busted = "$base?v=$stamp"
                             finalAvatarUrl = busted
-                            Mut2StartupCache.saveProfileSnapshot(context, username, busted)
+                            Mut2StartupCache.saveProfileSnapshot(context, username, busted, uid = uid)
                         }
                     }
 
@@ -249,7 +248,7 @@ class ProfileViewModel @Inject constructor(
                             encodeJpeg(newBackgroundUri, 1080, square = false)
                         }
                         val localBg = File(cacheDir, "bg_$stamp.$ext").apply { writeBytes(bytes) }
-                        Mut2StartupCache.saveLocalCachedMedia(context, localBgPath = localBg.absolutePath, bgType = bgType)
+                        Mut2StartupCache.saveLocalCachedMedia(context, localBgPath = localBg.absolutePath, bgType = bgType, uid = uid)
                         finalBgUrl = localBg.absolutePath
                         finalBgType = bgType
 
@@ -258,7 +257,7 @@ class ProfileViewModel @Inject constructor(
                         MediaUrls.publicUrl(path, "posts")?.let { base ->
                             val busted = "$base?v=$stamp"
                             finalBgUrl = busted
-                            Mut2StartupCache.saveProfileSnapshot(context, username, finalAvatarUrl, busted, bgType)
+                            Mut2StartupCache.saveProfileSnapshot(context, username, finalAvatarUrl, busted, bgType, uid)
                         }
                     }
 
