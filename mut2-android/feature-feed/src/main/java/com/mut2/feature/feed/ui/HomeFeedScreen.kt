@@ -63,6 +63,35 @@ fun HomeFeedScreen(
     modifier: Modifier = Modifier,
 ) {
     var activeCommentPostId by remember { mutableStateOf<String?>(null) }
+    var feedVideosMuted by remember { mutableStateOf(true) }
+
+    // Track single centered visible video post so at most 1 video plays at any moment
+    val activeVideoPostId by remember(listState, posts.itemCount) {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            val visible = layout.visibleItemsInfo
+            if (visible.isEmpty()) return@derivedStateOf null
+            val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+            var bestId: String? = null
+            var bestDistance = Int.MAX_VALUE
+            for (itemInfo in visible) {
+                // LazyColumn item 0 is "stories", posts start at index 1
+                val postIndex = itemInfo.index - 1
+                if (postIndex in 0 until posts.itemCount) {
+                    val candidate = posts.peek(postIndex)
+                    if (candidate != null && candidate.isVideo) {
+                        val itemCenter = itemInfo.offset + (itemInfo.size / 2)
+                        val dist = kotlin.math.abs(itemCenter - viewportCenter)
+                        if (dist < bestDistance) {
+                            bestDistance = dist
+                            bestId = candidate.id
+                        }
+                    }
+                }
+            }
+            bestId
+        }
+    }
     var storyPickerOpen by remember { mutableStateOf(false) }
     var editingStoryMedia by remember { mutableStateOf<PickedStoryMedia?>(null) }
     var viewingStoryGroupIdx by remember { mutableStateOf<Int?>(null) }
@@ -209,6 +238,9 @@ fun HomeFeedScreen(
                                     ),
                                 ),
                                 post = post,
+                                isPlaying = post.isVideo && (post.id == activeVideoPostId) && viewingStoryGroupIdx == null && editingStoryMedia == null,
+                                globalMuted = feedVideosMuted,
+                                onGlobalMuteChange = { feedVideosMuted = it },
                                 onCommentClick = {
                                     activeCommentPostId = post.id
                                     onOpenComments(post.id)

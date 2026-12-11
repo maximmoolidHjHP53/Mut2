@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -92,6 +93,9 @@ private val CaptionStyle = TextStyle(
 @Composable
 fun Mut2PostCard(
     post: FeedPostUiModel,
+    isPlaying: Boolean = true,
+    globalMuted: Boolean = true,
+    onGlobalMuteChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     onCommentClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
@@ -104,7 +108,7 @@ fun Mut2PostCard(
     val likedState = remember(post.id, post.isLiked) { mutableStateOf(post.isLiked) }
     val likesState = remember(post.id, post.likeCount) { mutableLongStateOf(post.likeCount) }
     var bookmarked by remember(post.id) { mutableStateOf(post.isBookmarked) }
-    var muted by remember(post.id) { mutableStateOf(true) }
+    val effectiveMuted = if (!isPlaying) true else globalMuted
 
     val onLikeClick = remember(post.id, post.isLiked, post.likeCount, onLikeToggle) {
         {
@@ -119,7 +123,7 @@ fun Mut2PostCard(
             Unit
         }
     }
-    val onMuteToggle = remember(post.id) { { muted = !muted; Unit } }
+    val onMuteToggle = remember(post.id, globalMuted, isPlaying) { { if (isPlaying) onGlobalMuteChange(!globalMuted) else onGlobalMuteChange(false); Unit } }
     val onBookmarkClick = remember(post.id) { { bookmarked = !bookmarked; Unit } }
 
     Column(
@@ -130,7 +134,8 @@ fun Mut2PostCard(
         PostHeader(post = post, onMoreClick = onMoreClick)
         PostMedia(
             post = post,
-            muted = muted,
+            isPlaying = isPlaying,
+            muted = effectiveMuted,
             onMuteToggle = onMuteToggle,
         )
         PostActionBar(
@@ -209,6 +214,7 @@ private fun PostHeader(
 @Composable
 private fun PostMedia(
     post: FeedPostUiModel,
+    isPlaying: Boolean,
     muted: Boolean,
     onMuteToggle: () -> Unit,
 ) {
@@ -226,6 +232,7 @@ private fun PostMedia(
         if (url != null && post.isVideo) {
             InstagramFeedVideoSurface(
                 videoUrl = url,
+                isPlaying = isPlaying,
                 muted = muted,
                 onToggleMute = onMuteToggle,
                 modifier = Modifier.fillMaxSize(),
@@ -287,15 +294,30 @@ private fun PostMedia(
 @Composable
 private fun InstagramFeedVideoSurface(
     videoUrl: String,
+    isPlaying: Boolean,
     muted: Boolean,
     onToggleMute: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var prepared by remember(videoUrl) { mutableStateOf(false) }
     var finished by remember(videoUrl) { mutableStateOf(false) }
 
-    DisposableEffect(muted, player) {
-        val vol = if (muted) 0f else 1f
+    LaunchedEffect(isPlaying, prepared, player) {
+        val mp = player ?: return@LaunchedEffect
+        if (!prepared) return@LaunchedEffect
+        runCatching {
+            if (isPlaying) {
+                if (!finished && !mp.isPlaying) mp.start()
+            } else {
+                if (mp.isPlaying) mp.pause()
+                mp.setVolume(0f, 0f)
+            }
+        }
+    }
+
+    DisposableEffect(muted, isPlaying, player) {
+        val vol = if (muted || !isPlaying) 0f else 1f
         runCatching { player?.setVolume(vol, vol) }
         onDispose {}
     }
@@ -327,10 +349,11 @@ private fun InstagramFeedVideoSurface(
                                         applyCenterCropMatrix(this@apply, w, h, videoW, videoH)
                                     }
                                     mp.setOnPreparedListener { readyPlayer ->
-                                        val vol = if (muted) 0f else 1f
+                                        prepared = true
+                                        val vol = if (muted || !isPlaying) 0f else 1f
                                         readyPlayer.setVolume(vol, vol)
                                         finished = false
-                                        readyPlayer.start()
+                                        if (isPlaying) readyPlayer.start()
                                     }
                                     mp.setOnCompletionListener {
                                         finished = true

@@ -143,6 +143,7 @@ fun InstagramProfileScreen(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             ProfileIdentityRow(state = state)
                             ProfileBioBlock(state = state)
+                            HighlightsCircleRow(highlights = state.highlights, onNewHighlightClick = onCreateClick)
                             ProfileActionButtonsRow(
                                 onEditClick = onEditProfileClick,
                                 onShareClick = {
@@ -150,7 +151,6 @@ fun InstagramProfileScreen(
                                     context.startActivity(Intent.createChooser(share, null))
                                 },
                             )
-                            HighlightsCircleRow(highlights = state.highlights, onNewHighlightClick = onCreateClick)
                             HorizontalDivider(thickness = 0.5.dp, color = HairlineColor)
                             ProfileGridTabRow(selectedTab = selectedTab, onSelectTab = { selectedTab = it })
                         }
