@@ -101,6 +101,8 @@ class ProfileViewModel @Inject constructor(
     )
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
 
+    fun getSupabaseClient(): SupabaseClient = supabase
+
     init {
         viewModelScope.launch {
             supabase.auth.sessionStatus.collect { status ->
@@ -200,7 +202,7 @@ class ProfileViewModel @Inject constructor(
                         avatarUrl = resolvedAvatarUrl,
                         backgroundUrl = resolvedBgUrl,
                         backgroundType = resolvedBgType,
-                        postsCount = maxOf(profile?.postsCount ?: 0, userPosts.size),
+                        postsCount = userPosts.size,
                         followersCount = profile?.followersCount ?: 0,
                         followingCount = profile?.followingCount ?: 0,
                         highlights = userHighlights.map { h ->

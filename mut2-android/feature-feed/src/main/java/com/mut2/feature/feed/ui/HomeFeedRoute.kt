@@ -15,6 +15,8 @@ fun HomeFeedRoute(
     hasNotifications: Boolean,
     onCreateClick: () -> Unit,
     onNotificationsClick: () -> Unit,
+    onOpenUserProfile: (String) -> Unit = {},
+    onFollowChanged: () -> Unit = {},
     selfUsername: String = "",
     selfAvatarUrl: String? = null,
     modifier: Modifier = Modifier,
@@ -42,7 +44,8 @@ fun HomeFeedRoute(
     HomeFeedScreen(
         listState = listState,
         followGraph = followGraph,
-        onToggleFollow = { uid, follow -> viewModel.toggleFollowUser(uid, follow) },
+        onToggleFollow = { uid, follow -> viewModel.toggleFollowUser(uid, follow, onFollowChanged) },
+        onOpenUserProfile = onOpenUserProfile,
         stories = stories,
         storyGroups = storyGroups,
         storyPublishing = storyPublishing,

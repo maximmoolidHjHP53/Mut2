@@ -64,6 +64,7 @@ import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.core.ui.theme.Mut2Dimens
 import com.mut2.feature.create.ui.CreatePostRoute
 import com.mut2.feature.profile.ui.ProfileRoute
+import com.mut2.feature.profile.ui.PublicUserProfileScreen
 import com.mut2.feature.feed.viewmodel.FeedViewModel
 import com.mut2.feature.profile.viewmodel.ProfileViewModel
 
@@ -89,6 +90,8 @@ fun Mut2App(
     val profileState by profileViewModel.state.collectAsState()
 
     var diagnosisOpen by remember { mutableStateOf(CrashVault.getLastCrash(context) != null) }
+    var inspectingUserId by remember { mutableStateOf<String?>(null) }
+    val followGraph by feedViewModel.followGraph.collectAsState()
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -115,6 +118,22 @@ fun Mut2App(
 
     if (diagnosisOpen) {
         Mut2DiagnosisScreen(onClose = { diagnosisOpen = false })
+        return
+    }
+
+    inspectingUserId?.let { targetUid ->
+        PublicUserProfileScreen(
+            targetUserId = targetUid,
+            supabase = profileViewModel.getSupabaseClient(),
+            isFollowing = targetUid in followGraph.followingIds,
+            isFollowerOfMe = targetUid in followGraph.followerIds,
+            onToggleFollow = { shouldFollow ->
+                feedViewModel.toggleFollowUser(targetUid, shouldFollow) {
+                    profileViewModel.refresh()
+                }
+            },
+            onBack = { inspectingUserId = null },
+        )
         return
     }
 
@@ -151,6 +170,14 @@ fun Mut2App(
                 HomeScreen(
                     onCreateClick = { navigateTo(Mut2Destination.Create) },
                     onNotificationsClick = { diagnosisOpen = true },
+                    onOpenUserProfile = { clickedUid ->
+                        if (clickedUid == profileState.userId) {
+                            navigateTo(Mut2Destination.Profile)
+                        } else {
+                            inspectingUserId = clickedUid
+                        }
+                    },
+                    onFollowChanged = { profileViewModel.refresh() },
                     selfUsername = effectiveUsername,
                     selfAvatarUrl = effectiveAvatarUrl,
                 )

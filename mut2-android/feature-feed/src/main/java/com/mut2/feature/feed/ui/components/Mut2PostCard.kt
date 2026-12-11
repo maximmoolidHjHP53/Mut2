@@ -107,6 +107,7 @@ fun Mut2PostCard(
     post: FeedPostUiModel,
     followRelation: FollowRelation = FollowRelation.Self,
     onFollowToggle: (Boolean) -> Unit = {},
+    onAuthorClick: () -> Unit = {},
     isPlaying: Boolean = true,
     globalMuted: Boolean = true,
     onGlobalMuteChange: (Boolean) -> Unit = {},
@@ -145,7 +146,7 @@ fun Mut2PostCard(
             .fillMaxWidth()
             .background(CardBackground),
     ) {
-        PostHeader(post = post, followRelation = followRelation, onFollowToggle = onFollowToggle, onMoreClick = onMoreClick)
+        PostHeader(post = post, followRelation = followRelation, onFollowToggle = onFollowToggle, onAuthorClick = onAuthorClick, onMoreClick = onMoreClick)
         PostMedia(
             post = post,
             isPlaying = isPlaying,
@@ -173,6 +174,7 @@ private fun PostHeader(
     post: FeedPostUiModel,
     followRelation: FollowRelation,
     onFollowToggle: (Boolean) -> Unit,
+    onAuthorClick: () -> Unit,
     onMoreClick: () -> Unit,
 ) {
     Row(
@@ -182,15 +184,19 @@ private fun PostHeader(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarBadge(
-            username = post.username,
-            color = post.avatarColor,
-            imageUrl = post.avatarUrl,
-            size = 34.dp,
-            fontSize = 13.sp,
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier.weight(1f).clickable(onClick = onAuthorClick),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AvatarBadge(
+                username = post.username,
+                color = post.avatarColor,
+                imageUrl = post.avatarUrl,
+                size = 34.dp,
+                fontSize = 13.sp,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = post.username,
                 style = Mut2TextStyles.PostUsername,

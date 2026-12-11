@@ -41,6 +41,7 @@ fun HomeFeedScreen(
     stories: List<Mut2StoryUi>,
     followGraph: FollowGraphSnapshot = FollowGraphSnapshot("", emptySet(), emptySet()),
     onToggleFollow: (String, Boolean) -> Unit = { _, _ -> },
+    onOpenUserProfile: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     storyGroups: List<StoryAuthorGroupUi>,
     storyPublishing: Boolean,
@@ -249,6 +250,9 @@ fun HomeFeedScreen(
                                 post = post,
                                 followRelation = relation,
                                 onFollowToggle = { shouldFollow -> onToggleFollow(post.authorId, shouldFollow) },
+                                onAuthorClick = {
+                                    if (post.authorId.isNotBlank()) onOpenUserProfile(post.authorId)
+                                },
                                 isPlaying = post.isVideo && (post.id == activeVideoPostId) && viewingStoryGroupIdx == null && editingStoryMedia == null,
                                 globalMuted = feedVideosMuted,
                                 onGlobalMuteChange = { feedVideosMuted = it },

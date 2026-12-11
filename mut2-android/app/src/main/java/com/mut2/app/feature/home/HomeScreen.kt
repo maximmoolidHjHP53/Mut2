@@ -11,6 +11,8 @@ import com.mut2.feature.feed.ui.HomeFeedRoute
 fun HomeScreen(
     onCreateClick: () -> Unit,
     onNotificationsClick: () -> Unit,
+    onOpenUserProfile: (String) -> Unit = {},
+    onFollowChanged: () -> Unit = {},
     selfUsername: String = "",
     selfAvatarUrl: String? = null,
     modifier: Modifier = Modifier,
@@ -19,6 +21,8 @@ fun HomeScreen(
         hasNotifications = true,
         onCreateClick = onCreateClick,
         onNotificationsClick = onNotificationsClick,
+        onOpenUserProfile = onOpenUserProfile,
+        onFollowChanged = onFollowChanged,
         selfUsername = selfUsername,
         selfAvatarUrl = selfAvatarUrl,
         modifier = modifier,
