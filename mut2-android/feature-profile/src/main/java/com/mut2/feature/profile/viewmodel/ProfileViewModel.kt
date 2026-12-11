@@ -92,6 +92,8 @@ data class PublicUserProfileUi(
 data class ProfileUiState(
     val loading: Boolean = true,
     val saving: Boolean = false,
+    val loggingOut: Boolean = false,
+    val isOnline: Boolean = true,
     val userId: String = "",
     val username: String = "",
     val fullName: String = "",
@@ -217,8 +219,9 @@ class ProfileViewModel @Inject constructor(
         }
         val emailPrefix = currentUser.email?.substringBefore('@').orEmpty()
 
+        setOnlineStatus(true)
         viewModelScope.launch {
-            _state.update { it.copy(loading = true, userId = uid) }
+            _state.update { it.copy(loading = true, userId = uid, isOnline = true) }
             try {
                 val profile = withContext(Dispatchers.IO) {
                     runCatching {
@@ -238,6 +241,7 @@ class ProfileViewModel @Inject constructor(
                     runCatching {
                         supabase.from("posts").select(Columns.list("id", "image_url", "media_type")) {
                             filter { eq("user_id", uid) }
+                            order("created_at", Order.DESCENDING)
                         }.decodeList<UserPostGridRow>()
                     }.getOrDefault(emptyList())
                 }
@@ -429,9 +433,38 @@ class ProfileViewModel @Inject constructor(
         return ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 86, it) }.toByteArray()
     }
 
-    fun signOut() {
-        Mut2StartupCache.clear(context)
-        _state.value = ProfileUiState(loading = false)
-        viewModelScope.launch { runCatching { supabase.auth.signOut() } }
+    fun setOnlineStatus(online: Boolean) {
+        val uid = supabase.auth.currentUserOrNull()?.id ?: _state.value.userId
+        if (uid.isBlank()) return
+        _state.update { it.copy(isOnline = online) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                supabase.from("profiles").update({
+                    set("is_online", online)
+                }) { filter { eq("id", uid) } }
+            }
+        }
+    }
+
+    fun signOut(onComplete: () -> Unit = {}) {
+        if (_state.value.loggingOut) return
+        viewModelScope.launch {
+            _state.update { it.copy(loggingOut = true, isOnline = false) }
+            val uid = supabase.auth.currentUserOrNull()?.id ?: _state.value.userId
+            withContext(Dispatchers.IO) {
+                if (uid.isNotBlank()) {
+                    runCatching {
+                        supabase.from("profiles").update({
+                            set("is_online", false)
+                        }) { filter { eq("id", uid) } }
+                    }
+                }
+                runCatching { supabase.auth.signOut() }
+                runCatching { context.deleteDatabase("mut2.db") }
+            }
+            Mut2StartupCache.clear(context)
+            _state.value = ProfileUiState(loading = false, loggingOut = false, isOnline = false)
+            onComplete()
+        }
     }
 }

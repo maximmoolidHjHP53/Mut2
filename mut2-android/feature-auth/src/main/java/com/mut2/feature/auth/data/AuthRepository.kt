@@ -72,6 +72,7 @@ class AuthRepository @Inject constructor(
     private val supabase: SupabaseClient,
     @ApplicationContext private val context: Context,
 ) {
+    init { AuthSessionTracker.cachedClient = supabase }
     val sessionStatus: Flow<SessionStatus> = supabase.auth.sessionStatus
 
     fun currentUserId(): String? = supabase.auth.currentUserOrNull()?.id

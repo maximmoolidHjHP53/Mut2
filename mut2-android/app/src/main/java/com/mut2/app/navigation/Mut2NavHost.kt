@@ -98,9 +98,13 @@ private fun hasGalleryPermissions(context: Context): Boolean =
 
 @Composable
 fun Mut2App(
-    profileViewModel: ProfileViewModel = hiltViewModel(),
-    feedViewModel: FeedViewModel = hiltViewModel(),
+    authViewModel: com.mut2.feature.auth.viewmodel.AuthViewModel = hiltViewModel(),
 ) {
+    val activeUid = remember(authViewModel) {
+        com.mut2.feature.auth.data.AuthSessionTracker.currentUid()
+    }
+    val profileViewModel: ProfileViewModel = hiltViewModel(key = "profile_$activeUid")
+    val feedViewModel: FeedViewModel = hiltViewModel(key = "feed_$activeUid")
     val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -127,12 +131,12 @@ fun Mut2App(
     // Persist live profile avatar & username into local startup cache for instant 0ms load next launch
     LaunchedEffect(profileState.username, profileState.avatarUrl) {
         if (profileState.username.isNotBlank() || profileState.avatarUrl != null) {
-            Mut2StartupCache.saveProfileSnapshot(context, profileState.username, profileState.avatarUrl)
+            Mut2StartupCache.saveProfileSnapshot(context, profileState.username, profileState.avatarUrl, profileState.backgroundUrl, profileState.backgroundType, activeUid)
         }
     }
 
-    val effectiveAvatarUrl = profileState.avatarUrl ?: remember { Mut2StartupCache.getCachedAvatarUrl(context) }
-    val effectiveUsername = profileState.username.ifBlank { remember { Mut2StartupCache.getCachedUsername(context) } }
+    val effectiveAvatarUrl = profileState.avatarUrl ?: remember(activeUid) { Mut2StartupCache.getCachedAvatarUrl(context, activeUid) }
+    val effectiveUsername = profileState.username.ifBlank { remember(activeUid) { Mut2StartupCache.getCachedUsername(context, activeUid) } }
 
     if (diagnosisOpen) {
         Mut2DiagnosisScreen(onClose = { diagnosisOpen = false })
@@ -187,8 +191,10 @@ fun Mut2App(
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
                     backgroundedAtMs = System.currentTimeMillis()
+                    profileViewModel.setOnlineStatus(false)
                 }
                 Lifecycle.Event.ON_START -> {
+                    profileViewModel.setOnlineStatus(true)
                     val awayMs = if (backgroundedAtMs > 0L) System.currentTimeMillis() - backgroundedAtMs else 0L
                     if (awayMs >= 15_000L) {
                         resumeRefreshing = true
@@ -360,6 +366,7 @@ private fun Mut2BottomBar(
                         } else {
                             Modifier
                         }
+                      Box(modifier = Modifier.size(Mut2Dimens.BottomIconSize + 4.dp), contentAlignment = Alignment.Center) {
                         Mut2Avatar(
                             size = Mut2Dimens.BottomIconSize,
                             modifier = ringModifier,
@@ -385,6 +392,17 @@ private fun Mut2BottomBar(
                                 }
                             }
                         }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(Mut2Black)
+                                .padding(1.5.dp)
+                                .clip(CircleShape)
+                                .background(if (profileState.isOnline) Color(0xFF30D158) else Color(0xFF8E8E93)),
+                        )
+                      }
                     } else {
                         val selectedRes = destination.selectedIconRes
                         val iconRes = if (selected && selectedRes != null) selectedRes else destination.iconRes

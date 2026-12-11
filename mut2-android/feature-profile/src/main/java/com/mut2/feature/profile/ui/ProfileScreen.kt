@@ -90,9 +90,14 @@ fun ProfileRoute(
         )
         settingsOpen -> SettingsScreen(
             username = state.username,
+            loggingOut = state.loggingOut,
             onBack = { settingsOpen = false },
             onEditProfile = { settingsOpen = false; editOpen = true },
-            onSignOut = { settingsOpen = false; viewModel.signOut() },
+            onSignOut = {
+                viewModel.signOut {
+                    settingsOpen = false
+                }
+            },
             modifier = modifier,
         )
         else -> InstagramProfileScreen(
@@ -191,15 +196,28 @@ private fun ProfileIdentityRow(state: ProfileUiState) {
     }
 
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier.size(86.dp).clip(CircleShape).background(Color(0xFF22222B)).border(1.5.dp, Color(0x55FFFFFF), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (avatarRequest != null) {
-                AsyncImage(model = avatarRequest, contentDescription = stringResource(CoreR.string.tab_profile), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            } else {
-                Text((state.fullName.ifBlank { state.username }).firstOrNull()?.uppercaseChar()?.toString() ?: "M", color = Mut2TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Box(modifier = Modifier.size(88.dp)) {
+            Box(
+                modifier = Modifier.size(86.dp).clip(CircleShape).background(Color(0xFF22222B)).border(1.5.dp, Color(0x55FFFFFF), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (avatarRequest != null) {
+                    AsyncImage(model = avatarRequest, contentDescription = stringResource(CoreR.string.tab_profile), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    Text((state.fullName.ifBlank { state.username }).firstOrNull()?.uppercaseChar()?.toString() ?: "M", color = Mut2TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                }
             }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(2.dp)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(Mut2Black)
+                    .padding(3.dp)
+                    .clip(CircleShape)
+                    .background(if (state.isOnline) Color(0xFF30D158) else Color(0xFF8E8E93)),
+            )
         }
         Spacer(Modifier.width(20.dp))
         Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -357,14 +375,22 @@ private fun ProfileGridTile(post: ProfileGridPostUi) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(username: String, onBack: () -> Unit, onEditProfile: () -> Unit, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    username: String,
+    loggingOut: Boolean = false,
+    onBack: () -> Unit,
+    onEditProfile: () -> Unit,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     var languageSheetOpen by remember { mutableStateOf(false) }
+    var confirmLogoutOpen by remember { mutableStateOf(false) }
 
     Mut2ScreenScaffold(modifier = modifier, background = Mut2Black, applyInnerPadding = false) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack) { Text("←", color = Mut2TextPrimary, fontSize = 20.sp) }
+                TextButton(onClick = onBack, enabled = !loggingOut) { Text("←", color = Mut2TextPrimary, fontSize = 20.sp) }
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(CoreR.string.settings_title), color = Mut2TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
@@ -376,11 +402,68 @@ fun SettingsScreen(username: String, onBack: () -> Unit, onEditProfile: () -> Un
                 Spacer(Modifier.height(16.dp))
                 HorizontalDivider(thickness = 0.5.dp, color = HairlineColor)
                 Spacer(Modifier.height(8.dp))
-                Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onSignOut).padding(vertical = 14.dp, horizontal = 4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = !loggingOut) { confirmLogoutOpen = true }
+                        .padding(vertical = 14.dp, horizontal = 4.dp),
+                ) {
                     Text(stringResource(CoreR.string.action_logout), color = DangerRed, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
+    }
+
+    if (confirmLogoutOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!loggingOut) confirmLogoutOpen = false },
+            containerColor = Color(0xFF1C1C1E),
+            shape = RoundedCornerShape(18.dp),
+            title = {
+                Text(
+                    text = "Log out of @$username?",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to log out of your account?",
+                    color = Color(0xFFD1D1D6),
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !loggingOut,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DangerRed,
+                        contentColor = Color.White,
+                        disabledContainerColor = DangerRed.copy(alpha = 0.6f),
+                    ),
+                    onClick = { onSignOut() },
+                ) {
+                    if (loggingOut) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    } else {
+                        Text(stringResource(CoreR.string.action_logout), fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                if (!loggingOut) {
+                    TextButton(onClick = { confirmLogoutOpen = false }) {
+                        Text("Cancel", color = MutedText)
+                    }
+                }
+            },
+        )
     }
 
     if (languageSheetOpen) {
