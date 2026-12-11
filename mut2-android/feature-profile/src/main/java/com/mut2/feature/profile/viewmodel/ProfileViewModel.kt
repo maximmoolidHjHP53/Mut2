@@ -164,7 +164,8 @@ class ProfileViewModel @Inject constructor(
                     ?: emailPrefix
                 val resolvedFullName = profile?.fullName?.takeIf { it.isNotBlank() }
                     ?: metaName
-                val rawAvatar = profile?.profileImageUrl?.takeIf { it.isNotBlank() }
+                val rawAvatar = profile?.profileImageUrl?.takeIf { it.isNotBlank() && !it.contains("googleusercontent.com") }
+                    ?: profile?.profileImageUrl?.takeIf { it.isNotBlank() }
                     ?: metaAvatar
                 val resolvedAvatarUrl = MediaUrls.publicUrl(rawAvatar, "avatars")
 

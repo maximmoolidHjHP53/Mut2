@@ -50,7 +50,7 @@ fun HomeFeedScreen(
     onNotificationsClick: () -> Unit,
     onLikeToggle: (String, Boolean) -> Unit,
     onOpenComments: (String) -> Unit,
-    onSubmitComment: (String, String, String, String?) -> Unit,
+    onSubmitComment: (String, String, String, String?, String?, String?) -> Unit,
     selfUsername: String = "",
     selfAvatarUrl: String? = null,
     modifier: Modifier = Modifier,
@@ -141,8 +141,8 @@ fun HomeFeedScreen(
             loading = commentsLoading,
             selfUsername = selfUsername,
             selfAvatarUrl = selfAvatarUrl,
-            onSendComment = { text -> onSubmitComment(postId, text, justNowLabel, null) },
-            onSendGif = { gifUrl -> onSubmitComment(postId, "", justNowLabel, gifUrl) },
+            onSendComment = { text, parentId, replyTo -> onSubmitComment(postId, text, justNowLabel, null, parentId, replyTo) },
+            onSendGif = { gifUrl, parentId, replyTo -> onSubmitComment(postId, "", justNowLabel, gifUrl, parentId, replyTo) },
             onDismiss = { activeCommentPostId = null },
         )
     }

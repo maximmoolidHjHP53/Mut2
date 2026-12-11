@@ -53,8 +53,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -79,15 +82,18 @@ import java.text.NumberFormat
 import java.util.concurrent.ConcurrentHashMap
 
 private val SheetBackground = Color(0xFF1C1C1E)
+private val ReplyBannerBg = Color(0xFF262629)
 private val DividerColor = Color(0xFF2C2C2E)
 private val SecondaryText = Color(0xFFA8A8A8)
 private val InputBorder = Color(0xFF3A3A3C)
 private val DragHandleColor = Color(0xFF636366)
 private val LikedColor = Color(0xFFFF3040)
 private val AccentBlue = Color(0xFF0095F6)
+private val MentionBlue = Color(0xFF4799FF)
 private val EmojiReactions = listOf("❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂")
 
 private const val GIPHY_API_KEY = "RTUwFs8WOiFqRq0K9UBkWS0OlUy3tVza"
+private const val GIPHY_API_BASE = "https://giphy.com"
 
 data class GiphyGifItem(
     val id: String,
@@ -96,7 +102,7 @@ data class GiphyGifItem(
 )
 
 private object GiphyLocalCache {
-    private const val PREFS = "mut2_giphy_cache"
+    private const val PREFS = "mut2_giphy_cache_v2"
     private val memCache = ConcurrentHashMap<String, List<GiphyGifItem>>()
 
     fun get(context: Context, key: String): List<GiphyGifItem>? {
@@ -148,14 +154,14 @@ private suspend fun fetchGiphyGifs(context: Context, query: String): List<GiphyG
     return withContext(Dispatchers.IO) {
         runCatching {
             val endpoint = if (normKey == "__trending__") {
-                "https://giphy.com"
+                "$GIPHY_API_BASE/trending?api_key=$GIPHY_API_KEY&limit=24&rating=pg-13"
             } else {
                 val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-                "https://giphy.com"
+                "$GIPHY_API_BASE/search?api_key=$GIPHY_API_KEY&q=$encoded&limit=24&rating=pg-13"
             }
             val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6000
-                readTimeout = 6000
+                connectTimeout = 7000
+                readTimeout = 7000
             }
             if (conn.responseCode != 200) return@runCatching emptyList()
             val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -167,9 +173,9 @@ private suspend fun fetchGiphyGifs(context: Context, query: String): List<GiphyG
                 val images = obj.optJSONObject("images") ?: continue
                 val fixedSmall = images.optJSONObject("fixed_width_small")?.optString("url").orEmpty()
                 val fixedWidth = images.optJSONObject("fixed_width")?.optString("url").orEmpty()
-                val original = images.optJSONObject("original")?.optString("url").orEmpty()
-                val preview = fixedSmall.ifBlank { fixedWidth }.ifBlank { original }
-                val full = fixedWidth.ifBlank { original }.ifBlank { preview }
+                val downsized = images.optJSONObject("downsized")?.optString("url").orEmpty()
+                val preview = fixedSmall.ifBlank { fixedWidth }.ifBlank { downsized }
+                val full = fixedWidth.ifBlank { downsized }.ifBlank { preview }
                 if (id.isNotBlank() && preview.isNotBlank()) {
                     list.add(GiphyGifItem(id = id, previewUrl = preview, fullUrl = full))
                 }
@@ -191,12 +197,13 @@ fun Mut2CommentsBottomSheet(
     loading: Boolean = false,
     selfUsername: String = "",
     selfAvatarUrl: String? = null,
-    onSendComment: (String) -> Unit = {},
-    onSendGif: (String) -> Unit = {},
+    onSendComment: (text: String, parentCommentId: String?, replyToUsername: String?) -> Unit = { _, _, _ -> },
+    onSendGif: (gifUrl: String, parentCommentId: String?, replyToUsername: String?) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by remember { mutableStateOf("") }
+    var replyingTo by remember { mutableStateOf<CommentUiModel?>(null) }
     var gifPickerOpen by remember { mutableStateOf(false) }
     var gifSearch by remember { mutableStateOf("") }
     var gifResults by remember { mutableStateOf<List<GiphyGifItem>>(emptyList()) }
@@ -204,7 +211,8 @@ fun Mut2CommentsBottomSheet(
 
     LaunchedEffect(gifPickerOpen, gifSearch) {
         if (!gifPickerOpen) return@LaunchedEffect
-        val cached = GiphyLocalCache.get(context, gifSearch.trim().lowercase().ifEmpty { "__trending__" })
+        val key = gifSearch.trim().lowercase().ifEmpty { "__trending__" }
+        val cached = GiphyLocalCache.get(context, key)
         if (cached != null) {
             gifResults = cached
             gifLoading = false
@@ -224,7 +232,7 @@ fun Mut2CommentsBottomSheet(
         dragHandle = { DragHandle() },
         modifier = modifier,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
+        Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             Box(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
@@ -265,7 +273,7 @@ fun Mut2CommentsBottomSheet(
                         CommentRow(
                             comment = comment,
                             onReplyClick = {
-                                draft = "@${comment.username} "
+                                replyingTo = comment
                             },
                         )
                     }
@@ -328,6 +336,10 @@ fun Mut2CommentsBottomSheet(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = Mut2TextPrimary, strokeWidth = 2.dp)
                         }
+                    } else if (gifResults.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(text = "No GIFs found", color = SecondaryText, fontSize = 13.sp)
+                        }
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(3),
@@ -353,13 +365,42 @@ fun Mut2CommentsBottomSheet(
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Color(0xFF222226))
                                         .clickable {
-                                            onSendGif(gif.fullUrl)
+                                            val parentId = replyingTo?.parentCommentId ?: replyingTo?.id
+                                            val targetUser = replyingTo?.username
+                                            onSendGif(gif.fullUrl, parentId, targetUser)
+                                            replyingTo = null
                                             gifPickerOpen = false
                                         },
                                 )
                             }
                         }
                     }
+                }
+            }
+
+            // Instagram-style "Replying to username" bar when replying
+            replyingTo?.let { target ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ReplyBannerBg)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Replying to ${target.username}",
+                        color = SecondaryText,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "✕",
+                        color = SecondaryText,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clickable { replyingTo = null }
+                            .padding(start = 8.dp),
+                    )
                 }
             }
 
@@ -384,6 +425,7 @@ fun Mut2CommentsBottomSheet(
                         )
                     }
                 }
+
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -408,8 +450,10 @@ fun Mut2CommentsBottomSheet(
                     ) {
                         Box(modifier = Modifier.weight(1f)) {
                             if (draft.isEmpty()) {
+                                val hintText = replyingTo?.let { "Reply to ${it.username}..." }
+                                    ?: stringResource(R.string.cm_placeholder)
                                 Text(
-                                    text = stringResource(R.string.cm_placeholder),
+                                    text = hintText,
                                     fontSize = 13.5.sp,
                                     color = SecondaryText,
                                 )
@@ -432,8 +476,11 @@ fun Mut2CommentsBottomSheet(
                                 onClick = {
                                     val text = draft.trim()
                                     if (text.isNotEmpty()) {
-                                        onSendComment(text)
+                                        val parentId = replyingTo?.parentCommentId ?: replyingTo?.id
+                                        val targetUser = replyingTo?.username
+                                        onSendComment(text, parentId, targetUser)
                                         draft = ""
+                                        replyingTo = null
                                     }
                                 },
                             )
@@ -464,17 +511,24 @@ private fun CommentRow(
     val context = LocalContext.current
     var liked by remember(comment.id) { mutableStateOf(comment.isLiked) }
     var count by remember(comment.id) { mutableLongStateOf(comment.likeCount) }
+    val isReply = comment.parentCommentId != null
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = if (isReply) 42.dp else 0.dp,
+                top = 8.dp,
+                bottom = 8.dp,
+            ),
         verticalAlignment = Alignment.Top,
     ) {
         AvatarCircle(
             username = comment.username,
             color = comment.avatarColor,
             avatarUrl = comment.avatarUrl,
-            size = 34.dp,
-            fontSize = 13.sp,
+            size = if (isReply) 28.dp else 34.dp,
+            fontSize = if (isReply) 11.sp else 13.sp,
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -488,9 +542,28 @@ private fun CommentRow(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(text = comment.age, color = SecondaryText, fontSize = 12.sp)
             }
-            if (comment.text.isNotBlank()) {
+            if (comment.text.isNotBlank() || !comment.replyToUsername.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(text = comment.text, color = Mut2TextPrimary, fontSize = 13.5.sp)
+                val styledBody = buildAnnotatedString {
+                    val mention = comment.replyToUsername?.takeIf { it.isNotBlank() }
+                    val cleanBody = if (mention != null && comment.text.startsWith("@$mention ")) {
+                        comment.text.removePrefix("@$mention ")
+                    } else if (mention != null && comment.text == "@$mention") {
+                        ""
+                    } else {
+                        comment.text
+                    }
+                    if (mention != null) {
+                        withStyle(SpanStyle(color = MentionBlue, fontWeight = FontWeight.Medium)) {
+                            append("@$mention")
+                        }
+                        if (cleanBody.isNotBlank()) append(" ")
+                    }
+                    withStyle(SpanStyle(color = Mut2TextPrimary)) {
+                        append(cleanBody)
+                    }
+                }
+                Text(text = styledBody, fontSize = 13.5.sp)
             }
 
             comment.gifUrl?.let { url ->

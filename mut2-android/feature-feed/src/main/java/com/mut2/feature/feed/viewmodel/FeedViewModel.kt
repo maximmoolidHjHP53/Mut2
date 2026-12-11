@@ -84,9 +84,15 @@ class FeedViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val mapped = withContext(Dispatchers.IO) {
-                    commentsSource.fetchComments(postId = postId).items.map { it.toCommentUiModel() }
+                    val rawItems = commentsSource.fetchComments(postId = postId).items
+                    val authorsByCommentId = rawItems.associate { it.id to (it.author?.username ?: "user") }
+                    rawItems.map { dto ->
+                        dto.toCommentUiModel(
+                            parentAuthorName = dto.parentCommentId?.let { authorsByCommentId[it] }
+                        )
+                    }
                 }
-                _activeComments.value = mapped
+                _activeComments.value = orderThreadedComments(mapped)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -101,6 +107,8 @@ class FeedViewModel @Inject constructor(
         text: String,
         justNowLabel: String,
         gifUrl: String? = null,
+        parentCommentId: String? = null,
+        replyToUsername: String? = null,
         selfUsername: String = "",
         selfAvatarUrl: String? = null,
     ) {
@@ -115,10 +123,12 @@ class FeedViewModel @Inject constructor(
             avatarUrl = selfAvatarUrl,
             text = clean,
             gifUrl = gifUrl,
+            parentCommentId = parentCommentId,
+            replyToUsername = replyToUsername,
             age = justNowLabel,
             likeCount = 0L,
         )
-        _activeComments.value = listOf(optimistic) + _activeComments.value
+        _activeComments.value = orderThreadedComments(listOf(optimistic) + _activeComments.value)
 
         viewModelScope.launch {
             try {
@@ -127,22 +137,24 @@ class FeedViewModel @Inject constructor(
                         postId = postId,
                         content = clean,
                         mediaUrl = gifUrl,
+                        parentCommentId = parentCommentId,
                     )
                 }
-                _activeComments.value = _activeComments.value.map {
+                val updated = _activeComments.value.map {
                     if (it.id == optimistic.id) {
                         saved.toCommentUiModel(
                             fallbackUsername = displayUser,
                             fallbackAvatarUrl = selfAvatarUrl,
+                            parentAuthorName = replyToUsername,
                         )
                     } else {
                         it
                     }
                 }
+                _activeComments.value = orderThreadedComments(updated)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Keep optimistic comment visible or reload
             }
         }
     }
@@ -159,9 +171,28 @@ class FeedViewModel @Inject constructor(
     }
 }
 
+private fun orderThreadedComments(all: List<CommentUiModel>): List<CommentUiModel> {
+    val topLevel = all.filter { it.parentCommentId == null }
+    val repliesByParent = all.filter { it.parentCommentId != null }.groupBy { it.parentCommentId }
+    val result = ArrayList<CommentUiModel>(all.size)
+    val placed = HashSet<String>(all.size)
+    for (parent in topLevel) {
+        if (placed.add(parent.id)) result.add(parent)
+        val children = repliesByParent[parent.id].orEmpty().asReversed()
+        for (child in children) {
+            if (placed.add(child.id)) result.add(child)
+        }
+    }
+    for (item in all) {
+        if (placed.add(item.id)) result.add(item)
+    }
+    return result
+}
+
 private fun CommentDto.toCommentUiModel(
     fallbackUsername: String = "user",
     fallbackAvatarUrl: String? = null,
+    parentAuthorName: String? = null,
 ): CommentUiModel {
     val name = author?.username?.takeIf { it.isNotBlank() } ?: fallbackUsername
     val resolvedAvatar = MediaUrls.publicUrl(author?.avatarPath, "avatars") ?: fallbackAvatarUrl
@@ -188,6 +219,8 @@ private fun CommentDto.toCommentUiModel(
         avatarUrl = resolvedAvatar,
         text = content,
         gifUrl = resolvedGif,
+        parentCommentId = parentCommentId,
+        replyToUsername = parentAuthorName,
         age = ageLabel,
         likeCount = (likesCount ?: 0).toLong(),
     )

@@ -33,8 +33,8 @@ fun HomeFeedRoute(
         onNotificationsClick = onNotificationsClick,
         onLikeToggle = viewModel::onLikeToggle,
         onOpenComments = viewModel::loadCommentsForPost,
-        onSubmitComment = { postId, text, justNow, gifUrl ->
-            viewModel.submitComment(postId, text, justNow, gifUrl, selfUsername, selfAvatarUrl)
+        onSubmitComment = { postId, text, justNow, gifUrl, parentId, replyTo ->
+            viewModel.submitComment(postId, text, justNow, gifUrl, parentId, replyTo, selfUsername, selfAvatarUrl)
         },
         selfUsername = selfUsername,
         selfAvatarUrl = selfAvatarUrl,

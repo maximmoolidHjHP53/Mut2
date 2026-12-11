@@ -149,7 +149,7 @@ class AuthRepository @Inject constructor(
     suspend fun uploadAvatar(uri: Uri): String {
         val uid = currentUserId() ?: error("Not signed in")
         val bytes = withContext(Dispatchers.IO) { encodeAvatar(uri) }
-        val path = StoragePaths.avatar(uid, "jpg")
+        val path = "$uid/avatar_${System.currentTimeMillis()}.jpg"
         supabase.storage.from(AVATAR_BUCKET).upload(path, bytes) { upsert = true }
         return MediaUrls.publicUrl(path, AVATAR_BUCKET) ?: error("Missing avatar URL")
     }
