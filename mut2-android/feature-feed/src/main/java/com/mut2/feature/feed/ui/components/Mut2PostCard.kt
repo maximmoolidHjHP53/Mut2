@@ -71,7 +71,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil3.compose.AsyncImage
-import java.io.File
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
@@ -82,6 +81,7 @@ import com.mut2.core.ui.theme.Mut2TextStyles
 import com.mut2.feature.feed.R
 import com.mut2.feature.feed.model.FeedPostUiModel
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.NumberFormat
 
 private val CardBackground = Color(0xFF000000)
@@ -138,7 +138,12 @@ fun Mut2PostCard(
             Unit
         }
     }
-    val onMuteToggle = remember(post.id, globalMuted, isPlaying) { { if (isPlaying) onGlobalMuteChange(!globalMuted) else onGlobalMuteChange(false); Unit } }
+    val onMuteToggle = remember(post.id, globalMuted, isPlaying) {
+        {
+            if (isPlaying) onGlobalMuteChange(!globalMuted) else onGlobalMuteChange(false)
+            Unit
+        }
+    }
     val onBookmarkClick = remember(post.id) { { bookmarked = !bookmarked; Unit } }
 
     Column(
@@ -146,7 +151,13 @@ fun Mut2PostCard(
             .fillMaxWidth()
             .background(CardBackground),
     ) {
-        PostHeader(post = post, followRelation = followRelation, onFollowToggle = onFollowToggle, onAuthorClick = onAuthorClick, onMoreClick = onMoreClick)
+        PostHeader(
+            post = post,
+            followRelation = followRelation,
+            onFollowToggle = onFollowToggle,
+            onAuthorClick = onAuthorClick,
+            onMoreClick = onMoreClick,
+        )
         PostMedia(
             post = post,
             isPlaying = isPlaying,
@@ -185,7 +196,9 @@ private fun PostHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            modifier = Modifier.weight(1f).clickable(onClick = onAuthorClick),
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClick = onAuthorClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AvatarBadge(
@@ -197,28 +210,29 @@ private fun PostHeader(
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = post.username,
-                style = Mut2TextStyles.PostUsername,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            post.audioLabel?.let { label ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(CoreR.drawable.ic_mut2_music_note),
-                        contentDescription = null,
-                        tint = Mut2TextPrimary,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = label,
-                        style = Mut2TextStyles.AudioTrack,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                Text(
+                    text = post.username,
+                    style = Mut2TextStyles.PostUsername,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                post.audioLabel?.let { label ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(CoreR.drawable.ic_mut2_music_note),
+                            contentDescription = null,
+                            tint = Mut2TextPrimary,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = label,
+                            style = Mut2TextStyles.AudioTrack,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
                 }
             }
         }
@@ -265,7 +279,6 @@ private fun PostMedia(
     muted: Boolean,
     onMuteToggle: () -> Unit,
 ) {
-    // Compact 16:9 edge-to-edge frame matching Instagram feed card proportions
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -276,7 +289,6 @@ private fun PostMedia(
         val context = LocalContext.current
         val url = post.mediaUrl
 
-        // Progressive blurred ambient placeholder while media initializes or caches
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -293,7 +305,6 @@ private fun PostMedia(
         )
 
         if (url != null && post.isVideo) {
-            // Instant cached video thumbnail underneath TextureView so paused videos are never blank
             val cachedFrame by produceState<ImageBitmap?>(
                 initialValue = Mut2MediaFrameCache.getMemory(url),
                 url,
@@ -484,7 +495,6 @@ private fun InstagramFeedVideoSurface(
             )
         }
 
-        // Smooth fade-in end-of-video overlay with ONLY "Watch again" (no "Watch more reels")
         AnimatedVisibility(
             visible = finished,
             enter = fadeIn(animationSpec = tween(durationMillis = 280)),
@@ -744,6 +754,4 @@ private fun relativeTime(ageMinutes: Long): String = when {
     else -> (ageMinutes / 1440L).toInt().let { days ->
         pluralStringResource(R.plurals.time_days_ago, days, days)
     }
-}
-
 }
