@@ -280,11 +280,13 @@ fun Mut2DiagnosisScreen(
                     val code = runCatching {
                         val conn = (URL("$sbUrl/functions/v1/$fn").openConnection() as HttpURLConnection).apply {
                             requestMethod = "POST"
-                            connectTimeout = 3500
-                            readTimeout = 3500
+                            doOutput = true
+                            connectTimeout = 8000
+                            readTimeout = 8000
                             setRequestProperty("apikey", sbKey)
                             setRequestProperty("Content-Type", "application/json")
                         }
+                        conn.outputStream.use { it.write("{}".toByteArray()) }
                         conn.responseCode
                     }.getOrDefault(-1)
                     val live = code in listOf(200, 201, 400, 401, 405)

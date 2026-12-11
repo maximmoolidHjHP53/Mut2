@@ -13,6 +13,7 @@ fun HomeFeedRoute(
     hasNotifications: Boolean,
     onCreateClick: () -> Unit,
     onNotificationsClick: () -> Unit,
+    selfAvatarUrl: String? = null,
     modifier: Modifier = Modifier,
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
@@ -32,6 +33,7 @@ fun HomeFeedRoute(
         onLikeToggle = viewModel::onLikeToggle,
         onOpenComments = viewModel::loadCommentsForPost,
         onSubmitComment = viewModel::submitComment,
+        selfAvatarUrl = selfAvatarUrl,
         modifier = modifier,
     )
 }

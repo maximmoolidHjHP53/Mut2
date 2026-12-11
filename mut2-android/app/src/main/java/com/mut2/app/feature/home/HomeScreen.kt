@@ -11,12 +11,14 @@ import com.mut2.feature.feed.ui.HomeFeedRoute
 fun HomeScreen(
     onCreateClick: () -> Unit,
     onNotificationsClick: () -> Unit,
+    selfAvatarUrl: String? = null,
     modifier: Modifier = Modifier,
 ) {
     HomeFeedRoute(
         hasNotifications = true,
         onCreateClick = onCreateClick,
         onNotificationsClick = onNotificationsClick,
+        selfAvatarUrl = selfAvatarUrl,
         modifier = modifier,
     )
 }

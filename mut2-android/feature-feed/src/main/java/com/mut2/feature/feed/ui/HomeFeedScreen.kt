@@ -45,6 +45,7 @@ fun HomeFeedScreen(
     onLikeToggle: (String, Boolean) -> Unit,
     onOpenComments: (String) -> Unit,
     onSubmitComment: (String, String, String) -> Unit,
+    selfAvatarUrl: String? = null,
     modifier: Modifier = Modifier,
 ) {
     var activeCommentPostId by remember { mutableStateOf<String?>(null) }
@@ -64,7 +65,11 @@ fun HomeFeedScreen(
             )
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 item(key = "stories", contentType = "stories") {
-                    Mut2StoriesTray(stories = stories)
+                    Mut2StoriesTray(
+                        stories = stories,
+                        selfAvatarUrl = selfAvatarUrl,
+                        onAddStoryClick = onCreateClick,
+                    )
                 }
                 if (showEmpty) {
                     item(key = "empty", contentType = "empty") {
