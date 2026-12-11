@@ -15,7 +15,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.crossfade
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -65,9 +71,29 @@ fun HomeFeedScreen(
             )
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 item(key = "stories", contentType = "stories") {
+                    val context = LocalContext.current
+                    val avatarReq = remember(selfAvatarUrl) {
+                        selfAvatarUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                            ImageRequest.Builder(context)
+                                .data(url)
+                                .size(180, 180)
+                                .allowHardware(true)
+                                .crossfade(false)
+                                .build()
+                        }
+                    }
                     Mut2StoriesTray(
                         stories = stories,
-                        selfAvatarUrl = selfAvatarUrl,
+                        selfAvatar = {
+                            if (avatarReq != null) {
+                                AsyncImage(
+                                    model = avatarReq,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        },
                         onAddStoryClick = onCreateClick,
                     )
                 }
