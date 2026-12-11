@@ -791,7 +791,7 @@ fun InstagramStoryViewerScreen(
                                         )
                                         if (!viewer.replyText.isNullOrBlank()) {
                                             Text(
-                                                text = "Replied: "${viewer.replyText}"",
+                                                text = "Replied: ${viewer.replyText}",
                                                 color = Color(0xFFD1D1D6),
                                                 fontSize = 12.5.sp,
                                             )

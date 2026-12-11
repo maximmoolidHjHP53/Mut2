@@ -151,7 +151,7 @@ class MessagesRepository @Inject constructor(private val supabase: SupabaseClien
     suspend fun uploadMedia(bytes: ByteArray, mime: String): String {
         val ext = mime.substringAfter('/').substringBefore(';')
         val path = "$meId/${UUID.randomUUID()}.$ext"
-        val bucket = supabase.storage.from("chat-media")
+        val bucket = supabase.storage.from("dm-media")
         bucket.upload(path, bytes) {
             upsert = false
             contentType = ContentType.parse(mime)
@@ -164,7 +164,7 @@ class MessagesRepository @Inject constructor(private val supabase: SupabaseClien
         val name = if (convId == null) "inbox-${UUID.randomUUID()}" else "chat-$convId"
         val channel = supabase.realtime.channel(name)
         val inserts = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
-            table = "messages"
+            table = "conversation_messages"
             if (convId != null) filter("conversation_id", FilterOperator.EQ, convId)
         }
         channel.subscribe()
