@@ -5,7 +5,7 @@ import android.os.SystemClock
 import java.io.File
 
 object Mut2StartupCache {
-    private const val PREFS = "mut2_local_startup_cache"
+    private const val PREFS = "mut2_local_startup_cache_v2"
     private const val KEY_USERNAME = "cached_username"
     private const val KEY_AVATAR_URL = "cached_avatar_url"
     private const val KEY_BG_URL = "cached_bg_url"
@@ -21,10 +21,13 @@ object Mut2StartupCache {
     fun markProcessStart() { if (appStartElapsedMs == 0L) appStartElapsedMs = SystemClock.elapsedRealtime() }
     fun markFirstFrameReady() { if (appStartElapsedMs > 0L && startupDurationMs == 0L) startupDurationMs = (SystemClock.elapsedRealtime() - appStartElapsedMs).coerceAtLeast(1L) }
 
+    fun isGooglePhoto(url: String?): Boolean =
+        !url.isNullOrBlank() && (url.contains("googleusercontent.com", ignoreCase = true) || url.contains("ggpht.com", ignoreCase = true))
+
     fun saveProfileSnapshot(context: Context, username: String, avatarUrl: String?, backgroundUrl: String? = null, backgroundType: String? = null) {
         val e = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         if (username.isNotBlank()) e.putString(KEY_USERNAME, username)
-        if (!avatarUrl.isNullOrBlank()) e.putString(KEY_AVATAR_URL, avatarUrl)
+        if (!avatarUrl.isNullOrBlank() && !isGooglePhoto(avatarUrl)) e.putString(KEY_AVATAR_URL, avatarUrl)
         if (!backgroundUrl.isNullOrBlank()) e.putString(KEY_BG_URL, backgroundUrl)
         if (!backgroundType.isNullOrBlank()) e.putString(KEY_BG_TYPE, backgroundType)
         e.apply()
@@ -44,7 +47,9 @@ object Mut2StartupCache {
     fun getCachedAvatarUrl(context: Context): String? {
         val sp = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val local = sp.getString(KEY_LOCAL_AVATAR, null)
-        return if (!local.isNullOrBlank() && File(local).exists()) local else sp.getString(KEY_AVATAR_URL, null)
+        if (!local.isNullOrBlank() && File(local).exists()) return local
+        val remote = sp.getString(KEY_AVATAR_URL, null)
+        return remote?.takeUnless { isGooglePhoto(it) }
     }
 
     fun getCachedBackgroundUrl(context: Context): String? {

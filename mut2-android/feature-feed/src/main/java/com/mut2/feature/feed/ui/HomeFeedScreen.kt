@@ -119,7 +119,12 @@ fun HomeFeedScreen(
                         key = posts.itemKey { it.id },
                         contentType = posts.itemContentType { "post" },
                     ) { index ->
-                        posts[index]?.let { post ->
+                        posts[index]?.let { rawPost ->
+                            val post = if (selfUsername.isNotBlank() && rawPost.username.equals(selfUsername, ignoreCase = true) && !selfAvatarUrl.isNullOrBlank()) {
+                                rawPost.copy(avatarUrl = selfAvatarUrl)
+                            } else {
+                                rawPost
+                            }
                             Mut2PostCard(
                                 post = post,
                                 onCommentClick = {

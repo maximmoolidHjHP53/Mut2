@@ -117,10 +117,11 @@ fun InstagramProfileScreen(
 
             LazyVerticalGrid(columns = GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(1.5.dp), verticalArrangement = Arrangement.spacedBy(1.5.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
                 item(span = { GridItemSpan(3) }) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val bannerHeight = (maxWidth * 0.54f).coerceIn(195.dp, 280.dp)
                         val bgModel: Any? = state.backgroundUrl?.let { if (it.startsWith("/")) File(it) else it }
                         if (bgModel != null) {
-                            Box(modifier = Modifier.fillMaxWidth().height(235.dp)) {
+                            Box(modifier = Modifier.fillMaxWidth().height(bannerHeight)) {
                                 if (state.backgroundType == "video") LoopingProfileBackgroundVideo(bgModel, Modifier.fillMaxSize())
                                 else AsyncImage(
                                     model = remember(bgModel) { ImageRequest.Builder(context).data(bgModel).size(900, 450).allowHardware(true).crossfade(false).build() },

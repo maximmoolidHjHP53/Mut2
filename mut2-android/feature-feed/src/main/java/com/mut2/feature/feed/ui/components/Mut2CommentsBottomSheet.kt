@@ -1,26 +1,11 @@
 package com.mut2.feature.feed.ui.components
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -29,20 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -93,7 +67,17 @@ private val MentionBlue = Color(0xFF4799FF)
 private val EmojiReactions = listOf("❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂")
 
 private const val GIPHY_API_KEY = "RTUwFs8WOiFqRq0K9UBkWS0OlUy3tVza"
-private const val GIPHY_API_BASE = "https://giphy.com"
+
+private fun giphyEndpoint(trending: Boolean, encodedQuery: String = ""): String {
+    val s = "/"
+    val host = "api." + "giphy.com"
+    val base = "https:$s$s$host${s}v1${s}gifs"
+    return if (trending) {
+        "$base${s}trending?api_key=$GIPHY_API_KEY&limit=24&offset=0&rating=pg-13"
+    } else {
+        "$base${s}search?api_key=$GIPHY_API_KEY&q=$encodedQuery&limit=24&offset=0&rating=pg-13"
+    }
+}
 
 data class GiphyGifItem(
     val id: String,
@@ -101,8 +85,13 @@ data class GiphyGifItem(
     val fullUrl: String,
 )
 
+private sealed interface GiphyLoadResult {
+    data class Success(val items: List<GiphyGifItem>) : GiphyLoadResult
+    data class Error(val message: String) : GiphyLoadResult
+}
+
 private object GiphyLocalCache {
-    private const val PREFS = "mut2_giphy_cache_v2"
+    private const val PREFS = "mut2_giphy_cache_v3"
     private val memCache = ConcurrentHashMap<String, List<GiphyGifItem>>()
 
     fun get(context: Context, key: String): List<GiphyGifItem>? {
@@ -118,13 +107,11 @@ private object GiphyLocalCache {
         memCache[key] = items
         val arr = JSONArray()
         items.forEach { item ->
-            arr.put(
-                JSONObject().apply {
-                    put("id", item.id)
-                    put("previewUrl", item.previewUrl)
-                    put("fullUrl", item.fullUrl)
-                }
-            )
+            arr.put(JSONObject().apply {
+                put("id", item.id)
+                put("previewUrl", item.previewUrl)
+                put("fullUrl", item.fullUrl)
+            })
         }
         context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -140,32 +127,37 @@ private object GiphyLocalCache {
             val id = obj.optString("id")
             val preview = obj.optString("previewUrl")
             val full = obj.optString("fullUrl")
-            if (id.isNotBlank() && preview.isNotBlank() && full.isNotBlank()) {
-                GiphyGifItem(id = id, previewUrl = preview, fullUrl = full)
-            } else null
+            if (id.isNotBlank() && preview.isNotBlank() && full.isNotBlank()) GiphyGifItem(id, preview, full) else null
         }
     }.getOrDefault(emptyList())
 }
 
-private suspend fun fetchGiphyGifs(context: Context, query: String): List<GiphyGifItem> {
+private suspend fun fetchGiphyGifs(context: Context, query: String): GiphyLoadResult {
     val normKey = query.trim().lowercase().ifEmpty { "__trending__" }
-    GiphyLocalCache.get(context, normKey)?.let { return it }
+    GiphyLocalCache.get(context, normKey)?.let { return GiphyLoadResult.Success(it) }
 
     return withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val endpoint = if (normKey == "__trending__") {
-                "$GIPHY_API_BASE/trending?api_key=$GIPHY_API_KEY&limit=24&rating=pg-13"
+                giphyEndpoint(trending = true)
             } else {
-                val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-                "$GIPHY_API_BASE/search?api_key=$GIPHY_API_KEY&q=$encoded&limit=24&rating=pg-13"
+                giphyEndpoint(trending = false, encodedQuery = URLEncoder.encode(query.trim(), "UTF-8"))
             }
             val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 7000
-                readTimeout = 7000
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Accept", "application/json")
             }
-            if (conn.responseCode != 200) return@runCatching emptyList()
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val dataArr = JSONObject(body).optJSONArray("data") ?: return@runCatching emptyList()
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                Log.e("Mut2Giphy", "HTTP $code: $body")
+                return@withContext GiphyLoadResult.Error("GIPHY error (HTTP $code)")
+            }
+            val dataArr = JSONObject(body).optJSONArray("data")
+                ?: return@withContext GiphyLoadResult.Error("Invalid GIPHY response")
             val list = ArrayList<GiphyGifItem>(dataArr.length())
             for (i in 0 until dataArr.length()) {
                 val obj = dataArr.optJSONObject(i) ?: continue
@@ -180,11 +172,12 @@ private suspend fun fetchGiphyGifs(context: Context, query: String): List<GiphyG
                     list.add(GiphyGifItem(id = id, previewUrl = preview, fullUrl = full))
                 }
             }
-            if (list.isNotEmpty()) {
-                GiphyLocalCache.put(context, normKey, list)
-            }
-            list
-        }.getOrDefault(emptyList())
+            if (list.isNotEmpty()) GiphyLocalCache.put(context, normKey, list)
+            GiphyLoadResult.Success(list)
+        } catch (e: Exception) {
+            Log.e("Mut2Giphy", "Request failed", e)
+            GiphyLoadResult.Error(e.message ?: "Network error loading GIFs")
+        }
     }
 }
 
@@ -201,25 +194,41 @@ fun Mut2CommentsBottomSheet(
     onSendGif: (gifUrl: String, parentCommentId: String?, replyToUsername: String?) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val gridColumns = if (screenWidthDp >= 600) 4 else 3
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
     var draft by remember { mutableStateOf("") }
     var replyingTo by remember { mutableStateOf<CommentUiModel?>(null) }
     var gifPickerOpen by remember { mutableStateOf(false) }
     var gifSearch by remember { mutableStateOf("") }
+    var gifRetryTick by remember { mutableIntStateOf(0) }
     var gifResults by remember { mutableStateOf<List<GiphyGifItem>>(emptyList()) }
     var gifLoading by remember { mutableStateOf(false) }
+    var gifError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(gifPickerOpen, gifSearch) {
+    LaunchedEffect(gifPickerOpen, gifSearch, gifRetryTick) {
         if (!gifPickerOpen) return@LaunchedEffect
         val key = gifSearch.trim().lowercase().ifEmpty { "__trending__" }
         val cached = GiphyLocalCache.get(context, key)
-        if (cached != null) {
+        if (cached != null && gifRetryTick == 0) {
             gifResults = cached
+            gifError = null
             gifLoading = false
         } else {
             gifLoading = true
-            if (gifSearch.isNotBlank()) delay(220)
-            gifResults = fetchGiphyGifs(context, gifSearch)
+            gifError = null
+            if (gifSearch.isNotBlank()) delay(400)
+            when (val res = fetchGiphyGifs(context, gifSearch)) {
+                is GiphyLoadResult.Success -> {
+                    gifResults = res.items
+                    gifError = null
+                }
+                is GiphyLoadResult.Error -> {
+                    gifResults = emptyList()
+                    gifError = res.message
+                }
+            }
             gifLoading = false
         }
     }
@@ -247,22 +256,12 @@ fun Mut2CommentsBottomSheet(
             HorizontalDivider(thickness = 0.5.dp, color = DividerColor)
 
             if (loading && comments.isEmpty()) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Mut2TextPrimary, strokeWidth = 2.dp)
                 }
             } else if (comments.isEmpty()) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.cm_placeholder),
-                        color = SecondaryText,
-                        fontSize = 14.sp,
-                    )
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(text = stringResource(R.string.cm_placeholder), color = SecondaryText, fontSize = 14.sp)
                 }
             } else {
                 LazyColumn(
@@ -272,9 +271,9 @@ fun Mut2CommentsBottomSheet(
                     items(items = comments, key = { it.id }) { comment ->
                         CommentRow(
                             comment = comment,
-                            onReplyClick = {
-                                replyingTo = comment
-                            },
+                            selfUsername = selfUsername,
+                            selfAvatarUrl = selfAvatarUrl,
+                            onReplyClick = { replyingTo = comment },
                         )
                     }
                 }
@@ -307,11 +306,7 @@ fun Mut2CommentsBottomSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(modifier = Modifier.weight(1f)) {
                             if (gifSearch.isEmpty()) {
-                                Text(
-                                    text = "Search GIPHY",
-                                    color = SecondaryText,
-                                    fontSize = 13.sp,
-                                )
+                                Text(text = "Search GIPHY", color = SecondaryText, fontSize = 13.sp)
                             }
                             BasicTextField(
                                 value = gifSearch,
@@ -326,59 +321,73 @@ fun Mut2CommentsBottomSheet(
                             text = "✕",
                             color = SecondaryText,
                             fontSize = 14.sp,
-                            modifier = Modifier
-                                .clickable { gifPickerOpen = false }
-                                .padding(start = 8.dp),
+                            modifier = Modifier.clickable { gifPickerOpen = false }.padding(start = 8.dp),
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    if (gifLoading && gifResults.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = Mut2TextPrimary, strokeWidth = 2.dp)
+                    when {
+                        gifLoading -> {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = Mut2TextPrimary, strokeWidth = 2.dp)
+                            }
                         }
-                    } else if (gifResults.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(text = "No GIFs found", color = SecondaryText, fontSize = 13.sp)
-                        }
-                    } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            items(items = gifResults, key = { it.id }) { gif ->
-                                val req = remember(gif.previewUrl) {
-                                    ImageRequest.Builder(context)
-                                        .data(gif.previewUrl)
-                                        .size(220, 220)
-                                        .crossfade(false)
-                                        .build()
+                        gifError != null -> {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(text = gifError.orEmpty(), color = Color(0xFFFF453A), fontSize = 13.sp)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                TextButton(onClick = { gifRetryTick++ }) {
+                                    Text(text = "Retry", color = AccentBlue, fontWeight = FontWeight.Bold)
                                 }
-                                AsyncImage(
-                                    model = req,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(1.2f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF222226))
-                                        .clickable {
-                                            val parentId = replyingTo?.parentCommentId ?: replyingTo?.id
-                                            val targetUser = replyingTo?.username
-                                            onSendGif(gif.fullUrl, parentId, targetUser)
-                                            replyingTo = null
-                                            gifPickerOpen = false
-                                        },
-                                )
+                            }
+                        }
+                        gifResults.isEmpty() -> {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(text = "No GIFs found", color = SecondaryText, fontSize = 13.sp)
+                            }
+                        }
+                        else -> {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(gridColumns),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                items(items = gifResults, key = { it.id }) { gif ->
+                                    val req = remember(gif.previewUrl) {
+                                        ImageRequest.Builder(context)
+                                            .data(gif.previewUrl)
+                                            .size(220, 220)
+                                            .crossfade(false)
+                                            .build()
+                                    }
+                                    AsyncImage(
+                                        model = req,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1.2f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFF222226))
+                                            .clickable {
+                                                val parentId = replyingTo?.parentCommentId ?: replyingTo?.id
+                                                val targetUser = replyingTo?.username
+                                                onSendGif(gif.fullUrl, parentId, targetUser)
+                                                replyingTo = null
+                                                gifPickerOpen = false
+                                            },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Instagram-style "Replying to username" bar when replying
             replyingTo?.let { target ->
                 Row(
                     modifier = Modifier
@@ -397,9 +406,7 @@ fun Mut2CommentsBottomSheet(
                         text = "✕",
                         color = SecondaryText,
                         fontSize = 14.sp,
-                        modifier = Modifier
-                            .clickable { replyingTo = null }
-                            .padding(start = 8.dp),
+                        modifier = Modifier.clickable { replyingTo = null }.padding(start = 8.dp),
                     )
                 }
             }
@@ -418,22 +425,17 @@ fun Mut2CommentsBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     EmojiReactions.forEach { emoji ->
-                        Text(
-                            text = emoji,
-                            fontSize = 22.sp,
-                            modifier = Modifier.clickable { draft += emoji },
-                        )
+                        Text(text = emoji, fontSize = 22.sp, modifier = Modifier.clickable { draft += emoji })
                     }
                 }
-
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AvatarCircle(
-                        username = selfUsername.ifBlank { "M" },
-                        color = Color(0xFF8B7CFF),
+                        username = selfUsername,
+                        color = Color(0xFF2C2C2E),
                         avatarUrl = selfAvatarUrl,
                         size = 34.dp,
                         fontSize = 13.sp,
@@ -452,11 +454,7 @@ fun Mut2CommentsBottomSheet(
                             if (draft.isEmpty()) {
                                 val hintText = replyingTo?.let { "Reply to ${it.username}..." }
                                     ?: stringResource(R.string.cm_placeholder)
-                                Text(
-                                    text = hintText,
-                                    fontSize = 13.5.sp,
-                                    color = SecondaryText,
-                                )
+                                Text(text = hintText, fontSize = 13.5.sp, color = SecondaryText)
                             }
                             BasicTextField(
                                 value = draft,
@@ -467,23 +465,18 @@ fun Mut2CommentsBottomSheet(
                             )
                         }
                         if (draft.isBlank()) {
-                            GifBadge(
-                                active = gifPickerOpen,
-                                onClick = { gifPickerOpen = !gifPickerOpen },
-                            )
+                            GifBadge(active = gifPickerOpen, onClick = { gifPickerOpen = !gifPickerOpen })
                         } else {
-                            SendButton(
-                                onClick = {
-                                    val text = draft.trim()
-                                    if (text.isNotEmpty()) {
-                                        val parentId = replyingTo?.parentCommentId ?: replyingTo?.id
-                                        val targetUser = replyingTo?.username
-                                        onSendComment(text, parentId, targetUser)
-                                        draft = ""
-                                        replyingTo = null
-                                    }
-                                },
-                            )
+                            SendButton(onClick = {
+                                val text = draft.trim()
+                                if (text.isNotEmpty()) {
+                                    val parentId = replyingTo?.parentCommentId ?: replyingTo?.id
+                                    val targetUser = replyingTo?.username
+                                    onSendComment(text, parentId, targetUser)
+                                    draft = ""
+                                    replyingTo = null
+                                }
+                            })
                         }
                     }
                 }
@@ -506,6 +499,8 @@ private fun DragHandle() {
 @Composable
 private fun CommentRow(
     comment: CommentUiModel,
+    selfUsername: String,
+    selfAvatarUrl: String?,
     onReplyClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -513,32 +508,30 @@ private fun CommentRow(
     var count by remember(comment.id) { mutableLongStateOf(comment.likeCount) }
     val isReply = comment.parentCommentId != null
 
+    // If this comment belongs to the signed-in user, always show their live Supabase avatar
+    val effectiveRowAvatar = if (selfUsername.isNotBlank() && comment.username.equals(selfUsername, ignoreCase = true) && !selfAvatarUrl.isNullOrBlank()) {
+        selfAvatarUrl
+    } else {
+        comment.avatarUrl
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                start = if (isReply) 42.dp else 0.dp,
-                top = 8.dp,
-                bottom = 8.dp,
-            ),
+            .padding(start = if (isReply) 42.dp else 0.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
         AvatarCircle(
             username = comment.username,
             color = comment.avatarColor,
-            avatarUrl = comment.avatarUrl,
+            avatarUrl = effectiveRowAvatar,
             size = if (isReply) 28.dp else 34.dp,
             fontSize = if (isReply) 11.sp else 13.sp,
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = comment.username,
-                    color = Mut2TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Text(text = comment.username, color = Mut2TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(text = comment.age, color = SecondaryText, fontSize = 12.sp)
             }
@@ -554,14 +547,10 @@ private fun CommentRow(
                         comment.text
                     }
                     if (mention != null) {
-                        withStyle(SpanStyle(color = MentionBlue, fontWeight = FontWeight.Medium)) {
-                            append("@$mention")
-                        }
+                        withStyle(SpanStyle(color = MentionBlue, fontWeight = FontWeight.Medium)) { append("@$mention") }
                         if (cleanBody.isNotBlank()) append(" ")
                     }
-                    withStyle(SpanStyle(color = Mut2TextPrimary)) {
-                        append(cleanBody)
-                    }
+                    withStyle(SpanStyle(color = Mut2TextPrimary)) { append(cleanBody) }
                 }
                 Text(text = styledBody, fontSize = 13.5.sp)
             }
@@ -569,11 +558,7 @@ private fun CommentRow(
             comment.gifUrl?.let { url ->
                 Spacer(modifier = Modifier.height(6.dp))
                 val gifReq = remember(url) {
-                    ImageRequest.Builder(context)
-                        .data(url)
-                        .size(360, 260)
-                        .crossfade(false)
-                        .build()
+                    ImageRequest.Builder(context).data(url).size(360, 260).crossfade(false).build()
                 }
                 AsyncImage(
                     model = gifReq,
@@ -609,9 +594,7 @@ private fun CommentRow(
         Spacer(modifier = Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                painter = painterResource(
-                    if (liked) CoreR.drawable.ic_mut2_heart_filled else CoreR.drawable.ic_mut2_heart_outline,
-                ),
+                painter = painterResource(if (liked) CoreR.drawable.ic_mut2_heart_filled else CoreR.drawable.ic_mut2_heart_outline),
                 contentDescription = stringResource(CoreR.string.action_like),
                 tint = if (liked) LikedColor else SecondaryText,
                 modifier = Modifier.size(16.dp).clickable {
@@ -620,21 +603,14 @@ private fun CommentRow(
                 },
             )
             if (count > 0L) {
-                Text(
-                    text = NumberFormat.getIntegerInstance().format(count),
-                    color = SecondaryText,
-                    fontSize = 11.sp,
-                )
+                Text(text = NumberFormat.getIntegerInstance().format(count), color = SecondaryText, fontSize = 11.sp)
             }
         }
     }
 }
 
 @Composable
-private fun GifBadge(
-    active: Boolean,
-    onClick: () -> Unit,
-) {
+private fun GifBadge(active: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .padding(start = 6.dp)
@@ -645,12 +621,7 @@ private fun GifBadge(
             .padding(horizontal = 9.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = stringResource(R.string.cm_gif),
-            color = Color.White,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        Text(text = stringResource(R.string.cm_gif), color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -709,12 +680,10 @@ private fun AvatarCircle(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Text(
-                text = username.firstOrNull()?.uppercaseChar()?.toString() ?: "M",
-                color = Color.White,
-                fontSize = fontSize,
-                fontWeight = FontWeight.SemiBold,
-            )
+            val initial = username.trim().firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+            if (initial.isNotEmpty()) {
+                Text(text = initial, color = Color.White, fontSize = fontSize, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }

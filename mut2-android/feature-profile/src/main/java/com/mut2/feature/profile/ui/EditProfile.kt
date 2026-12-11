@@ -173,8 +173,10 @@ fun EditProfileScreen(
     val bgIsVideo = if (pickedBg != null) pickedBgVideo else (state.backgroundType == "video")
 
     Mut2ScreenScaffold(modifier = modifier, background = Mut2Black, applyInnerPadding = false) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val coverHeight = (maxWidth * 0.50f).coerceIn(185.dp, 260.dp)
         Column(modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
-            Box(modifier = Modifier.fillMaxWidth().height(190.dp).background(Color(0xFF15151C))) {
+            Box(modifier = Modifier.fillMaxWidth().height(coverHeight).background(Color(0xFF15151C))) {
                 if (bgModel != null) {
                     if (bgIsVideo) LoopingProfileBackgroundVideo(bgModel, Modifier.fillMaxSize())
                     else AsyncImage(
@@ -254,6 +256,7 @@ fun EditProfileScreen(
                 FieldRow("Pronoun", pronouns, "Add pronouns") { pronouns = it }
             }
             Spacer(Modifier.height(32.dp))
+        }
         }
     }
 
