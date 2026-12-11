@@ -7,7 +7,9 @@ import com.mut2.core.network.MediaUrls
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import javax.inject.Inject
 
 @Serializable
@@ -86,54 +90,103 @@ class ProfileViewModel @Inject constructor(
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            supabase.auth.sessionStatus.collect { status ->
+                if (status is SessionStatus.Authenticated) {
+                    refresh()
+                }
+            }
+        }
         refresh()
     }
 
     fun refresh() {
-        val uid = supabase.auth.currentUserOrNull()?.id ?: return
+        val currentUser = supabase.auth.currentUserOrNull() ?: return
+        val uid = currentUser.id
+        val metaName = currentUser.userMetadata?.get("full_name")?.jsonPrimitive?.contentOrNull.orEmpty()
+        val metaAvatar = currentUser.userMetadata?.get("avatar_url")?.jsonPrimitive?.contentOrNull
+            ?: currentUser.userMetadata?.get("picture")?.jsonPrimitive?.contentOrNull
+        val emailPrefix = currentUser.email?.substringBefore('@').orEmpty()
+
         viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             try {
-                val (profile, posts, highlights) = withContext(Dispatchers.IO) {
-                    val p = supabase.from("profiles")
-                        .select { filter { eq("id", uid) } }
-                        .decodeSingleOrNull<UserProfileRow>()
+                val profile = withContext(Dispatchers.IO) {
+                    runCatching {
+                        supabase.from("profiles")
+                            .select(
+                                Columns.list(
+                                    "id",
+                                    "username",
+                                    "full_name",
+                                    "bio",
+                                    "website",
+                                    "profile_image_url",
+                                    "followers_count",
+                                    "following_count",
+                                    "posts_count",
+                                )
+                            ) { filter { eq("id", uid) } }
+                            .decodeSingleOrNull<UserProfileRow>()
+                    }.getOrNull()
+                }
 
-                    val userPosts = supabase.from("posts")
-                        .select {
-                            filter { eq("user_id", uid) }
-                            order("created_at", Order.DESCENDING)
-                        }
-                        .decodeList<UserPostGridRow>()
+                val userPosts = withContext(Dispatchers.IO) {
+                    runCatching {
+                        supabase.from("posts")
+                            .select(Columns.list("id", "image_url", "media_type")) {
+                                filter { eq("user_id", uid) }
+                                order("created_at", Order.DESCENDING)
+                            }
+                            .decodeList<UserPostGridRow>()
+                    }.getOrElse {
+                        runCatching {
+                            supabase.from("posts")
+                                .select(Columns.list("id", "image_url", "media_type")) {
+                                    filter { eq("user_id", uid) }
+                                }
+                                .decodeList<UserPostGridRow>()
+                        }.getOrDefault(emptyList())
+                    }
+                }
 
-                    val userHighlights = runCatching {
+                val userHighlights = withContext(Dispatchers.IO) {
+                    runCatching {
                         supabase.from("highlights")
-                            .select { filter { eq("user_id", uid) } }
+                            .select(Columns.list("id", "title", "cover_image_url")) {
+                                filter { eq("user_id", uid) }
+                            }
                             .decodeList<HighlightRow>()
                     }.getOrDefault(emptyList())
-
-                    Triple(p, userPosts, userHighlights)
                 }
+
+                val resolvedUsername = profile?.username?.takeIf { it.isNotBlank() }
+                    ?: emailPrefix
+                val resolvedFullName = profile?.fullName?.takeIf { it.isNotBlank() }
+                    ?: metaName
+                val rawAvatar = profile?.profileImageUrl?.takeIf { it.isNotBlank() }
+                    ?: metaAvatar
+                val resolvedAvatarUrl = MediaUrls.publicUrl(rawAvatar, "avatars")
 
                 _state.update {
                     it.copy(
                         loading = false,
-                        username = profile?.username.orEmpty(),
-                        fullName = profile?.fullName.orEmpty(),
+                        username = resolvedUsername,
+                        fullName = resolvedFullName,
                         bio = profile?.bio.orEmpty(),
                         website = profile?.website.orEmpty(),
-                        avatarUrl = MediaUrls.publicUrl(profile?.profileImageUrl, "avatars"),
-                        postsCount = maxOf(profile?.postsCount ?: 0, posts.size),
+                        avatarUrl = resolvedAvatarUrl,
+                        postsCount = maxOf(profile?.postsCount ?: 0, userPosts.size),
                         followersCount = profile?.followersCount ?: 0,
                         followingCount = profile?.followingCount ?: 0,
-                        highlights = highlights.map { h ->
+                        highlights = userHighlights.map { h ->
                             ProfileHighlightUi(
                                 id = h.id,
                                 title = h.title?.takeIf { t -> t.isNotBlank() } ?: "Highlight",
                                 coverUrl = MediaUrls.publicUrl(h.coverImageUrl, "stories"),
                             )
                         },
-                        posts = posts.map { row ->
+                        posts = userPosts.map { row ->
                             ProfileGridPostUi(
                                 id = row.id,
                                 imageUrl = MediaUrls.publicUrl(row.imageUrl, "posts"),

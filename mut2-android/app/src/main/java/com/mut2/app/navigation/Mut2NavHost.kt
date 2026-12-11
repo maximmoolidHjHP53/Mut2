@@ -233,13 +233,13 @@ private fun Mut2BottomBar(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize().clip(CircleShape),
                                 )
-                            } else if (username.isNotBlank()) {
+                            } else {
                                 Box(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = username.first().uppercaseChar().toString(),
+                                        text = username.firstOrNull()?.uppercaseChar()?.toString() ?: "M",
                                         color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
