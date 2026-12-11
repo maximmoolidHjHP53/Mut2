@@ -3,11 +3,10 @@ package com.mut2.app.messages.data
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
-import io.github.jan.supabase.postgrest.result.decodeList
-import io.github.jan.supabase.postgrest.result.decodeSingle
-import io.github.jan.supabase.realtime.FilterOperator
 import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.decodeRecord
+import io.github.jan.supabase.realtime.filter.FilterOperator
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.storage.storage
@@ -18,6 +17,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -77,42 +77,51 @@ data class NoteRow(
 @Serializable
 data class Barangay(val name: String, val city: String, val km: Double = 0.0)
 
+private val json = Json { ignoreUnknownKeys = true }
+
 @Singleton
 class MessagesRepository @Inject constructor(private val supabase: SupabaseClient) {
 
     val meId: String get() = supabase.auth.currentUserOrNull()?.id.orEmpty()
 
-    private suspend fun rpc(fn: String, params: JsonObject) = supabase.postgrest.rpc(fn, params)
+    private suspend fun rpcRaw(fn: String, params: JsonObject): String =
+        supabase.postgrest.rpc(fn, params).data
+
+    private suspend inline fun <reified T> rpcList(fn: String, params: JsonObject): List<T> =
+        json.decodeFromString(rpcRaw(fn, params))
+
+    private suspend inline fun <reified T> rpcOne(fn: String, params: JsonObject): T =
+        json.decodeFromString(rpcRaw(fn, params))
 
     suspend fun inbox(status: String): List<InboxRow> =
-        rpc("get_inbox", buildJsonObject { put("p_status", status) }).decodeList()
+        rpcList("get_inbox", buildJsonObject { put("p_status", status) })
 
     suspend fun peerHeader(peer: String): PeerHeader =
-        rpc("peer_header", buildJsonObject { put("p_peer", peer) }).decodeList<PeerHeader>().first()
+        rpcList<PeerHeader>("peer_header", buildJsonObject { put("p_peer", peer) }).first()
 
     suspend fun ensureConversation(peer: String): String =
-        rpc("ensure_conversation", buildJsonObject { put("p_peer", peer) }).data.trim('"')
+        rpcRaw("ensure_conversation", buildJsonObject { put("p_peer", peer) }).trim('"')
 
     suspend fun messages(peer: String): List<MessageRow> =
-        rpc("get_messages", buildJsonObject {
+        rpcList("get_messages", buildJsonObject {
             put("p_peer", peer)
             put("p_limit", 40)
-        }).decodeList()
+        })
 
     suspend fun send(
         peer: String, clientId: String, kind: String,
         body: String?, mediaUrl: String?, storyThumb: String?,
-    ): MessageRow = rpc("send_message", buildJsonObject {
+    ): MessageRow = rpcOne("send_message", buildJsonObject {
         put("p_peer", peer)
         put("p_client_id", clientId)
         put("p_kind", kind)
         body?.let { put("p_body", it) }
         mediaUrl?.let { put("p_media_url", it) }
         storyThumb?.let { put("p_story_thumb", it) }
-    }).decodeSingle()
+    })
 
     suspend fun acceptRequest(conv: String) {
-        rpc("accept_request", buildJsonObject { put("p_conv", conv) })
+        rpcRaw("accept_request", buildJsonObject { put("p_conv", conv) })
     }
 
     suspend fun setFlags(
@@ -122,7 +131,7 @@ class MessagesRepository @Inject constructor(private val supabase: SupabaseClien
         unread: Boolean? = null,
         hidden: Boolean? = null,
     ) {
-        rpc("set_conversation_flags", buildJsonObject {
+        rpcRaw("set_conversation_flags", buildJsonObject {
             put("p_conv", conv)
             pinned?.let { put("p_pinned", it) }
             muted?.let { put("p_muted", it) }
@@ -132,21 +141,21 @@ class MessagesRepository @Inject constructor(private val supabase: SupabaseClien
     }
 
     suspend fun myNote(): NoteRow? =
-        rpc("get_my_note", buildJsonObject { }).decodeList<NoteRow>().firstOrNull()
+        rpcList<NoteRow>("get_my_note", buildJsonObject { }).firstOrNull()
 
     suspend fun setNote(body: String, location: String?) {
-        rpc("set_note", buildJsonObject {
+        rpcRaw("set_note", buildJsonObject {
             put("p_body", body)
             location?.let { put("p_location", it) }
         })
     }
 
     suspend fun nearbyBarangays(lat: Double, lng: Double): List<Barangay> =
-        rpc("nearby_barangays", buildJsonObject {
+        rpcList("nearby_barangays", buildJsonObject {
             put("p_lat", lat)
             put("p_lng", lng)
             put("p_limit", 10)
-        }).decodeList()
+        })
 
     suspend fun uploadMedia(bytes: ByteArray, mime: String): String {
         val ext = mime.substringAfter('/').substringBefore(';')
