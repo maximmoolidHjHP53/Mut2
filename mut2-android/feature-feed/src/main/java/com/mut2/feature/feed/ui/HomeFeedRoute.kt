@@ -32,6 +32,9 @@ fun HomeFeedRoute(
     val stories by viewModel.stories.collectAsState()
     val storyGroups by viewModel.storyGroups.collectAsState()
     val storyPublishing by viewModel.storyPublishing.collectAsState()
+    val likedStoryIds by viewModel.likedStoryIds.collectAsState()
+    val storyViewers by viewModel.storyViewers.collectAsState()
+    val storyViewersLoading by viewModel.storyViewersLoading.collectAsState()
     val activeComments by viewModel.activeComments.collectAsState()
     val commentsLoading by viewModel.commentsLoading.collectAsState()
 
@@ -40,6 +43,13 @@ fun HomeFeedRoute(
         stories = stories,
         storyGroups = storyGroups,
         storyPublishing = storyPublishing,
+        likedStoryIds = likedStoryIds,
+        storyViewers = storyViewers,
+        storyViewersLoading = storyViewersLoading,
+        onStoryViewed = viewModel::onStoryViewed,
+        onToggleStoryLike = viewModel::toggleStoryLike,
+        onSendStoryReply = viewModel::sendStoryReply,
+        onOpenStoryViewers = viewModel::loadStoryInsights,
         posts = posts,
         activeComments = activeComments,
         commentsLoading = commentsLoading,

@@ -25,6 +25,7 @@ import com.mut2.feature.feed.model.FeedPostUiModel
 import com.mut2.feature.feed.ui.components.PickedStoryMedia
 import com.mut2.feature.feed.ui.components.StoryAuthorGroupUi
 import com.mut2.feature.feed.ui.components.StorySlideUi
+import com.mut2.feature.feed.ui.components.StoryViewerItemUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.realtime.PostgresAction
@@ -77,6 +78,57 @@ class FeedViewModel @Inject constructor(
 
     private val _storyPublishing = MutableStateFlow(false)
     val storyPublishing: StateFlow<Boolean> = _storyPublishing.asStateFlow()
+
+    private val _likedStoryIds = MutableStateFlow<Set<String>>(emptySet())
+    val likedStoryIds: StateFlow<Set<String>> = _likedStoryIds.asStateFlow()
+
+    private val _storyViewers = MutableStateFlow<List<StoryViewerItemUi>>(emptyList())
+    val storyViewers: StateFlow<List<StoryViewerItemUi>> = _storyViewers.asStateFlow()
+
+    private val _storyViewersLoading = MutableStateFlow(false)
+    val storyViewersLoading: StateFlow<Boolean> = _storyViewersLoading.asStateFlow()
+
+    fun onStoryViewed(storyId: String, isSelf: Boolean) {
+        viewModelScope.launch {
+            if (isSelf) {
+                loadStoryInsights(storyId)
+            } else {
+                withContext(Dispatchers.IO) { storiesSource.recordView(storyId) }
+                val liked = withContext(Dispatchers.IO) { storiesSource.isStoryLikedByMe(storyId) }
+                if (liked) _likedStoryIds.value = _likedStoryIds.value + storyId
+            }
+        }
+    }
+
+    fun toggleStoryLike(storyId: String, liked: Boolean) {
+        _likedStoryIds.value = if (liked) _likedStoryIds.value + storyId else _likedStoryIds.value - storyId
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { storiesSource.setStoryLiked(storyId, liked) }
+        }
+    }
+
+    fun sendStoryReply(storyId: String, ownerId: String, text: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { storiesSource.sendStoryReply(storyId, ownerId, text) }
+        }
+    }
+
+    fun loadStoryInsights(storyId: String) {
+        _storyViewersLoading.value = true
+        viewModelScope.launch {
+            val details = withContext(Dispatchers.IO) { storiesSource.fetchStoryInsights(storyId) }
+            _storyViewers.value = details.map { d ->
+                StoryViewerItemUi(
+                    userId = d.userId,
+                    username = d.username,
+                    avatarUrl = d.avatarPath?.takeUnless { Mut2StartupCache.isGooglePhoto(it) }?.let { MediaUrls.publicUrl(it, "avatars") },
+                    liked = d.liked,
+                    replyText = d.replyText,
+                )
+            }
+            _storyViewersLoading.value = false
+        }
+    }
 
     private val _activeComments = MutableStateFlow<List<CommentUiModel>>(emptyList())
     val activeComments: StateFlow<List<CommentUiModel>> = _activeComments.asStateFlow()

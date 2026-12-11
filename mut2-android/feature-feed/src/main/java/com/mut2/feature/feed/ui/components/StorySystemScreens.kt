@@ -14,6 +14,7 @@ import android.provider.MediaStore
 import android.util.Size
 import android.view.Surface
 import android.view.TextureView
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -82,6 +83,14 @@ data class PickedStoryMedia(
     val uri: Uri,
     val isVideo: Boolean,
     val durationMs: Long,
+)
+
+data class StoryViewerItemUi(
+    val userId: String,
+    val username: String,
+    val avatarUrl: String?,
+    val liked: Boolean,
+    val replyText: String?,
 )
 
 private fun storyPerms(): Array<String> =
@@ -367,10 +376,18 @@ fun StoryEditorScreen(
 }
 
 /** 3. Full-Screen Instagram Story Viewer (Top progress segments, Long-Press Pause, Tap Left/Right) */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InstagramStoryViewerScreen(
     groups: List<StoryAuthorGroupUi>,
     initialAuthorIndex: Int,
+    likedStoryIds: Set<String> = emptySet(),
+    viewersList: List<StoryViewerItemUi> = emptyList(),
+    viewersLoading: Boolean = false,
+    onStoryViewed: (storyId: String, isSelf: Boolean) -> Unit = { _, _ -> },
+    onToggleStoryLike: (storyId: String, liked: Boolean) -> Unit = { _, _ -> },
+    onSendStoryReply: (storyId: String, ownerId: String, text: String) -> Unit = { _, _, _ -> },
+    onOpenViewers: (storyId: String) -> Unit = {},
     onAddMoreStory: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -379,10 +396,17 @@ fun InstagramStoryViewerScreen(
     var slideIndex by remember(groupIndex) { mutableIntStateOf(0) }
     var isPaused by remember { mutableStateOf(false) }
     var slideProgress by remember(groupIndex, slideIndex) { mutableFloatStateOf(0f) }
+    var replyDraft by remember(groupIndex, slideIndex) { mutableStateOf("") }
+    var viewersSheetOpen by remember { mutableStateOf(false) }
 
     val currentGroup = groups.getOrNull(groupIndex) ?: run { onClose(); return }
     val slides = currentGroup.slides
     val currentSlide = slides.getOrNull(slideIndex) ?: run { onClose(); return }
+    val effectivePaused = isPaused || viewersSheetOpen || replyDraft.isNotEmpty()
+
+    LaunchedEffect(currentSlide.id, currentGroup.isSelf) {
+        onStoryViewed(currentSlide.id, currentGroup.isSelf)
+    }
 
     fun goNext() {
         if (slideIndex + 1 < slides.size) {
@@ -418,7 +442,7 @@ fun InstagramStoryViewerScreen(
         var elapsed = 0L
         while (elapsed < totalMs) {
             delay(tickMs)
-            if (!isPaused) {
+            if (!effectivePaused) {
                 elapsed += tickMs
                 slideProgress = (elapsed.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
             }
@@ -450,7 +474,7 @@ fun InstagramStoryViewerScreen(
         if (currentSlide.isVideo) {
             StoryVideoSurface(
                 source = mediaSource,
-                paused = isPaused,
+                paused = effectivePaused,
                 looping = false,
                 onProgress = { posMs, durMs ->
                     if (durMs > 0) {
@@ -472,7 +496,7 @@ fun InstagramStoryViewerScreen(
         }
 
         // Top Progress Lines + Author Header (hidden while long-press paused, just like Instagram)
-        if (!isPaused) {
+        if (!effectivePaused) {
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)

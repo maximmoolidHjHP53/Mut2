@@ -36,10 +36,47 @@ data class StoryProfileDto(
 )
 
 @Serializable
+private data class FollowEdgeRow(
+    @SerialName("follower_id") val followerId: String,
+    @SerialName("following_id") val followingId: String,
+)
+
+@Serializable
 private data class NewStoryInsert(
     @SerialName("user_id") val userId: String,
     @SerialName("media_url") val mediaUrl: String,
     @SerialName("expires_at") val expiresAt: String,
+)
+
+@Serializable
+data class StoryViewRow(
+    @SerialName("story_id") val storyId: String,
+    @SerialName("viewer_id") val viewerId: String,
+    @SerialName("viewed_at") val viewedAt: String = "",
+)
+
+@Serializable
+data class StoryLikeRow(
+    @SerialName("story_id") val storyId: String,
+    @SerialName("user_id") val userId: String,
+)
+
+@Serializable
+data class StoryReplyRow(
+    val id: String = "",
+    @SerialName("story_id") val storyId: String,
+    @SerialName("sender_id") val senderId: String,
+    @SerialName("owner_id") val ownerId: String,
+    @SerialName("reply_text") val replyText: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+data class StoryViewerDetail(
+    val userId: String,
+    val username: String,
+    val avatarPath: String?,
+    val liked: Boolean,
+    val replyText: String?,
 )
 
 @Singleton
@@ -47,15 +84,17 @@ class StoriesRemoteDataSource @Inject constructor(
     private val supabase: SupabaseClient,
     @ApplicationContext private val context: Context,
 ) {
-    private val prefs by lazy {
-        context.applicationContext.getSharedPreferences("mut2_stories_local_cache", Context.MODE_PRIVATE)
-    }
     private val json = Json { ignoreUnknownKeys = true }
 
     fun currentUserId(): String? = supabase.auth.currentUserOrNull()?.id
 
+    private fun userPrefs() = context.applicationContext.getSharedPreferences(
+        "mut2_stories_cache_${currentUserId() ?: "anon"}",
+        Context.MODE_PRIVATE,
+    )
+
     fun getCachedStories(): List<ActiveStoryDto> {
-        val raw = prefs.getString("cached_active_stories", null) ?: return emptyList()
+        val raw = userPrefs().getString("cached_active_stories", null) ?: return emptyList()
         return runCatching {
             val nowMs = System.currentTimeMillis()
             json.decodeFromString<List<ActiveStoryDto>>(raw).filter { dto ->
@@ -64,16 +103,39 @@ class StoriesRemoteDataSource @Inject constructor(
         }.getOrDefault(emptyList())
     }
 
+    /** Loads active stories from self + followers/following network, filtered via RustCoreBridge. */
     suspend fun activeStories(): List<ActiveStoryDto> {
+        val uid = currentUserId() ?: return emptyList()
         val now = Instant.now().toString()
+
+        // Find all connected users (people I follow + people who follow me)
+        val edges = runCatching {
+            supabase.from("followers").select(Columns.list("follower_id", "following_id")) {
+                filter {
+                    or {
+                        eq("follower_id", uid)
+                        eq("following_id", uid)
+                    }
+                }
+            }.decodeList<FollowEdgeRow>()
+        }.getOrDefault(emptyList())
+
+        val allowedAuthors = HashSet<String>().apply {
+            add(uid)
+            edges.forEach { edge ->
+                add(edge.followerId)
+                add(edge.followingId)
+            }
+        }
+
         val rows = supabase.from("stories").select(
             Columns.list("id", "user_id", "media_url", "created_at", "expires_at")
         ) {
             filter { gt("expires_at", now) }
             order("created_at", Order.ASCENDING)
         }.decodeList<ActiveStoryDto>()
+            .filter { it.userId in allowedAuthors }
 
-        // Run through RustCoreBridge deduplicator & cache locally
         val authorIds = rows.map { it.userId }
         val expiryList = rows.map {
             runCatching { OffsetDateTime.parse(it.expiresAt).toInstant().toEpochMilli() }
@@ -82,7 +144,7 @@ class StoriesRemoteDataSource @Inject constructor(
         RustCoreBridge.filterActiveStoryAuthors(authorIds, expiryList, System.currentTimeMillis())
 
         runCatching {
-            prefs.edit().putString("cached_active_stories", json.encodeToString(rows)).apply()
+            userPrefs().edit().putString("cached_active_stories", json.encodeToString(rows)).apply()
         }
         return rows
     }
@@ -110,5 +172,106 @@ class StoriesRemoteDataSource @Inject constructor(
                 select(Columns.list("id", "user_id", "media_url", "created_at", "expires_at"))
             }
             .decodeSingle<ActiveStoryDto>()
+    }
+
+    suspend fun recordView(storyId: String) {
+        val uid = currentUserId() ?: return
+        if (storyId.startsWith("local_")) return
+        runCatching {
+            supabase.from("story_views").upsert(
+                StoryViewRow(storyId = storyId, viewerId = uid),
+                onConflict = "story_id,viewer_id",
+            )
+        }
+    }
+
+    suspend fun isStoryLikedByMe(storyId: String): Boolean {
+        val uid = currentUserId() ?: return false
+        if (storyId.startsWith("local_")) return false
+        return runCatching {
+            supabase.from("story_likes").select(Columns.list("story_id", "user_id")) {
+                filter {
+                    eq("story_id", storyId)
+                    eq("user_id", uid)
+                }
+            }.decodeList<StoryLikeRow>().isNotEmpty()
+        }.getOrDefault(false)
+    }
+
+    suspend fun setStoryLiked(storyId: String, liked: Boolean) {
+        val uid = currentUserId() ?: return
+        if (storyId.startsWith("local_")) return
+        runCatching {
+            if (liked) {
+                supabase.from("story_likes").upsert(
+                    StoryLikeRow(storyId = storyId, userId = uid),
+                    onConflict = "story_id,user_id",
+                )
+            } else {
+                supabase.from("story_likes").delete {
+                    filter {
+                        eq("story_id", storyId)
+                        eq("user_id", uid)
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun sendStoryReply(storyId: String, ownerId: String, replyText: String) {
+        val uid = currentUserId() ?: return
+        val clean = replyText.trim()
+        if (clean.isEmpty() || storyId.startsWith("local_")) return
+        runCatching {
+            supabase.from("story_replies").insert(
+                StoryReplyRow(
+                    storyId = storyId,
+                    senderId = uid,
+                    ownerId = ownerId,
+                    replyText = clean,
+                )
+            )
+        }
+    }
+
+    suspend fun fetchStoryInsights(storyId: String): List<StoryViewerDetail> {
+        if (storyId.startsWith("local_")) return emptyList()
+        val views = runCatching {
+            supabase.from("story_views").select(Columns.list("story_id", "viewer_id", "viewed_at")) {
+                filter { eq("story_id", storyId) }
+                order("viewed_at", Order.DESCENDING)
+            }.decodeList<StoryViewRow>()
+        }.getOrDefault(emptyList())
+
+        val likes = runCatching {
+            supabase.from("story_likes").select(Columns.list("story_id", "user_id")) {
+                filter { eq("story_id", storyId) }
+            }.decodeList<StoryLikeRow>()
+        }.getOrDefault(emptyList())
+
+        val replies = runCatching {
+            supabase.from("story_replies").select(Columns.list("id", "story_id", "sender_id", "owner_id", "reply_text", "created_at")) {
+                filter { eq("story_id", storyId) }
+                order("created_at", Order.DESCENDING)
+            }.decodeList<StoryReplyRow>()
+        }.getOrDefault(emptyList())
+
+        val likerIds = likes.map { it.userId }.toSet()
+        val replyBySender = replies.groupBy { it.senderId }.mapValues { it.value.firstOrNull()?.replyText }
+        val allUserIds = RustCoreBridge.dedupeIds(
+            views.map { it.viewerId } + likes.map { it.userId } + replies.map { it.senderId }
+        )
+        val profiles = profilesByIds(allUserIds)
+
+        return allUserIds.map { id ->
+            val p = profiles[id]
+            StoryViewerDetail(
+                userId = id,
+                username = p?.username?.takeIf { it.isNotBlank() } ?: "user",
+                avatarPath = p?.avatarPath,
+                liked = id in likerIds,
+                replyText = replyBySender[id],
+            )
+        }
     }
 }

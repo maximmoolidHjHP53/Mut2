@@ -41,6 +41,13 @@ fun HomeFeedScreen(
     listState: LazyListState = rememberLazyListState(),
     storyGroups: List<StoryAuthorGroupUi>,
     storyPublishing: Boolean,
+    likedStoryIds: Set<String> = emptySet(),
+    storyViewers: List<StoryViewerItemUi> = emptyList(),
+    storyViewersLoading: Boolean = false,
+    onStoryViewed: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleStoryLike: (String, Boolean) -> Unit = { _, _ -> },
+    onSendStoryReply: (String, String, String) -> Unit = { _, _, _ -> },
+    onOpenStoryViewers: (String) -> Unit = {},
     posts: LazyPagingItems<FeedPostUiModel>,
     activeComments: List<CommentUiModel>,
     commentsLoading: Boolean,
@@ -92,6 +99,13 @@ fun HomeFeedScreen(
         InstagramStoryViewerScreen(
             groups = resolvedGroups,
             initialAuthorIndex = startIdx,
+            likedStoryIds = likedStoryIds,
+            viewersList = storyViewers,
+            viewersLoading = storyViewersLoading,
+            onStoryViewed = onStoryViewed,
+            onToggleStoryLike = onToggleStoryLike,
+            onSendStoryReply = onSendStoryReply,
+            onOpenViewers = onOpenStoryViewers,
             onAddMoreStory = {
                 viewingStoryGroupIdx = null
                 storyPickerOpen = true
