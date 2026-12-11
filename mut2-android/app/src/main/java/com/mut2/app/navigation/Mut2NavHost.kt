@@ -225,7 +225,7 @@ fun Mut2App(
                 popEnterTransition = { slideInHorizontally(initialOffsetX = { -it / 3 }, animationSpec = tween(280)) + fadeIn(tween(280)) },
                 popExitTransition = { slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(280)) + fadeOut(tween(280)) },
             ) {
-                ConversationScreen(onBack = { navController.popBackStack() })
+                ConversationScreen(onBack = { navController.popBackStack() }, onOpenProfile = { uid -> inspectingUserId = uid })
             }
             Mut2Destination.tabs
                 .filter { it != Mut2Destination.Home && it != Mut2Destination.Profile && it != Mut2Destination.Messages }

@@ -70,6 +70,15 @@ class ConversationViewModel @Inject constructor(
         }
     }
 
+    fun deleteMessage(msg: MessageRow) {
+        _messages.update { list -> list.filterNot { it.id == msg.id } }
+        viewModelScope.launch { runCatching { repo.deleteMessage(msg.id) } }
+    }
+
+    fun sendReaction(emoji: String, target: MessageRow) {
+        sendText("$emoji (to: ${target.body?.take(24) ?: target.kind})")
+    }
+
     fun sendText(text: String) = enqueue("text", text.trim(), null, null)
     fun sendGif(url: String) = enqueue("gif", null, url, null)
     fun sendStoryReply(text: String, thumbUrl: String) = enqueue("story_reply", text.trim(), null, thumbUrl)

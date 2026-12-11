@@ -74,6 +74,14 @@ data class NoteRow(
 )
 
 @Serializable
+data class UserSuggestion(
+    val id: String,
+    val username: String = "",
+    @SerialName("full_name") val fullName: String = "",
+    @SerialName("profile_image_url") val avatarUrl: String? = null,
+)
+
+@Serializable
 data class Barangay(val name: String, val city: String, val km: Double = 0.0)
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -165,6 +173,35 @@ class MessagesRepository @Inject constructor(private val supabase: SupabaseClien
             contentType = ContentType.parse(mime)
         }
         return bucket.publicUrl(path)
+    }
+
+    suspend fun searchUsers(query: String): List<UserSuggestion> {
+        val q = query.trim()
+        val res = supabase.postgrest.from("profiles").select {
+            filter {
+                neq("id", meId)
+                if (q.isNotEmpty()) {
+                    or {
+                        ilike("username", "%$q%")
+                        ilike("full_name", "%$q%")
+                    }
+                }
+            }
+            limit(15)
+        }
+        return json.decodeFromString(res.data)
+    }
+
+    suspend fun followUser(targetId: String) {
+        supabase.postgrest.from("followers").upsert(
+            buildJsonObject { put("follower_id", meId); put("following_id", targetId) }
+        )
+    }
+
+    suspend fun deleteMessage(msgId: String) {
+        supabase.postgrest.from("conversation_messages").delete {
+            filter { eq("id", msgId); eq("sender_id", meId) }
+        }
     }
 
     /** convId == null listens to every new message you can see; otherwise one chat. */

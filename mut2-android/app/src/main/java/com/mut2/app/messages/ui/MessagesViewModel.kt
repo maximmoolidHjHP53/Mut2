@@ -7,6 +7,7 @@ import com.mut2.app.messages.data.InboxRow
 import com.mut2.app.messages.data.MessagesRepository
 import com.mut2.app.messages.data.NoteRow
 import com.mut2.app.messages.data.PeerHeader
+import com.mut2.app.messages.data.UserSuggestion
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,10 +41,18 @@ class MessagesViewModel @Inject constructor(
     private val _myNote = MutableStateFlow<NoteRow?>(null)
     val myNote: StateFlow<NoteRow?> = _myNote.asStateFlow()
 
+    private val _suggestions = MutableStateFlow<List<UserSuggestion>>(emptyList())
+    val suggestions: StateFlow<List<UserSuggestion>> = _suggestions.asStateFlow()
+    private val _searchResults = MutableStateFlow<List<UserSuggestion>>(emptyList())
+    val searchResults: StateFlow<List<UserSuggestion>> = _searchResults.asStateFlow()
+    private val _followedIds = MutableStateFlow<Set<String>>(emptySet())
+    val followedIds: StateFlow<Set<String>> = _followedIds.asStateFlow()
+
     init {
         viewModelScope.launch {
             runCatching { repo.peerHeader(repo.meId) }.onSuccess { _me.value = it }
             runCatching { repo.myNote() }.onSuccess { _myNote.value = it }
+            runCatching { repo.searchUsers("") }.onSuccess { _suggestions.value = it; _searchResults.value = it }
         }
         refresh(force = true)
         // Any new message you can see refreshes the list, debounced so bursts cost one request.
@@ -113,6 +122,17 @@ class MessagesViewModel @Inject constructor(
                 repo.myNote()
             }.onSuccess { _myNote.value = it }
         }
+    }
+
+    fun searchPeople(q: String) {
+        viewModelScope.launch {
+            runCatching { repo.searchUsers(q) }.onSuccess { _searchResults.value = it }
+        }
+    }
+
+    fun follow(userId: String) {
+        _followedIds.update { it + userId }
+        viewModelScope.launch { runCatching { repo.followUser(userId) } }
     }
 
     suspend fun nearbyBarangays(lat: Double, lng: Double): List<Barangay> =

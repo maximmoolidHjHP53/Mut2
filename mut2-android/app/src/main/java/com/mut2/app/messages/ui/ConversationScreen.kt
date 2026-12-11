@@ -1,66 +1,48 @@
 package com.mut2.app.messages.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,12 +53,20 @@ import com.mut2.app.R
 import com.mut2.app.messages.data.GifItem
 import com.mut2.app.messages.data.GiphyRepository
 import com.mut2.app.messages.data.MessageRow
+import com.mut2.app.messages.data.PeerHeader
+import com.mut2.core.ui.R as CoreR
 import kotlinx.coroutines.delay
+
+private val PillSurface = Color(0xFF262626)
+private val IgBlue = Color(0xFF0095F6)
+private val OutgoingPurple = Brush.verticalGradient(listOf(Color(0xFF6C5CE7), Color(0xFF4B3FBF)))
+private val QuickReactions = listOf("❤️", "😂", "😮", "😢", "😡", "👍")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ConversationScreen(
     onBack: () -> Unit,
+    onOpenProfile: (String) -> Unit = {},
     vm: ConversationViewModel = hiltViewModel(),
 ) {
     val messages by vm.messages.collectAsState()
@@ -85,6 +75,8 @@ fun ConversationScreen(
     val context = LocalContext.current
     var input by rememberSaveable { mutableStateOf("") }
     var showGif by rememberSaveable { mutableStateOf(false) }
+    var selectedMsg by remember { mutableStateOf<MessageRow?>(null) }
+    var replyingTo by remember { mutableStateOf<MessageRow?>(null) }
 
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.sendMedia(context.contentResolver, uri)
@@ -92,120 +84,211 @@ fun ConversationScreen(
 
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
         ChatHeader(
-            avatar = header?.peerAvatarUrl,
-            name = header?.peerUsername.orEmpty(),
-            followers = header?.peerFollowers ?: 0,
-            following = header?.peerFollowing ?: 0,
+            header = header,
             onBack = onBack,
+            onProfileClick = { header?.peerId?.let(onOpenProfile) },
         )
 
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             reverseLayout = true,
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             items(messages.asReversed(), key = { it.clientId }) { m ->
-                MessageBubble(m, mine = m.senderId == vm.meId, modifier = Modifier)
+                val mine = m.senderId == vm.meId
+                MessageBubble(
+                    m = m,
+                    mine = mine,
+                    peerAvatar = header?.peerAvatarUrl,
+                    modifier = Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = { selectedMsg = m },
+                    ),
+                )
+            }
+            item(key = "peer_hero") {
+                header?.let { h ->
+                    PeerHeroCard(header = h, onViewProfile = { onOpenProfile(h.peerId) })
+                }
             }
         }
 
         error?.let {
-            Text(it, color = Color(0xFFFF6B6B), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
+            Text(it, color = Color(0xFFFF453A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
         }
 
-        Composer(
+        replyingTo?.let { target ->
+            Row(
+                Modifier.fillMaxWidth().background(Color(0xFF1C1C1E)).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Replying to: ${target.body?.take(42) ?: target.kind}",
+                    color = Color(0xFFA8A8A8),
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("✕", color = Color(0xFFA8A8A8), modifier = Modifier.clickable { replyingTo = null }.padding(4.dp))
+            }
+        }
+
+        InstagramComposer(
             value = input,
             onValueChange = { input = it },
             onSend = {
-                vm.sendText(input)
+                val prefix = replyingTo?.body?.take(20)?.let { "↩ "$it"
+" }.orEmpty()
+                vm.sendText(prefix + input)
                 input = ""
+                replyingTo = null
             },
-            onMedia = {
-                mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-            },
+            onMedia = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             onGif = { showGif = true },
         )
     }
 
+    selectedMsg?.let { msg ->
+        ModalBottomSheet(onDismissRequest = { selectedMsg = null }, containerColor = Color(0xFF1C1C1E)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(PillSurface).padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    QuickReactions.forEach { emoji ->
+                        Text(
+                            text = emoji,
+                            fontSize = 24.sp,
+                            modifier = Modifier.clickable {
+                                vm.sendReaction(emoji, msg)
+                                selectedMsg = null
+                            },
+                        )
+                    }
+                }
+                SheetAction("Reply") { replyingTo = msg; selectedMsg = null }
+                if (!msg.body.isNullOrBlank()) {
+                    SheetAction("Copy") {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("msg", msg.body))
+                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                        selectedMsg = null
+                    }
+                }
+                if (msg.senderId == vm.meId && !msg.id.startsWith("local-")) {
+                    SheetAction("Unsend", danger = true) {
+                        vm.deleteMessage(msg)
+                        selectedMsg = null
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+
     if (showGif) {
         GifSheet(
-            onPick = { url ->
-                vm.sendGif(url)
-                showGif = false
-            },
+            onPick = { url -> vm.sendGif(url); showGif = false },
             onDismiss = { showGif = false },
         )
     }
 }
 
 @Composable
-private fun ChatHeader(avatar: String?, name: String, followers: Int, following: Int, onBack: () -> Unit) {
+private fun SheetAction(label: String, danger: Boolean = false, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (danger) Color(0xFFFF453A) else Color.White,
+        fontSize = 16.sp,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 8.dp),
+    )
+}
+
+@Composable
+private fun ChatHeader(header: PeerHeader?, onBack: () -> Unit, onProfileClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onBack) { Text("←", color = Color.White, fontSize = 20.sp) }
-        AvatarCircle(avatar, 38.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                name,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                stringResource(R.string.followers_following, followers, following),
-                color = Color(0xFF8E8E8E),
-                fontSize = 12.sp,
-            )
+        IconButton(onClick = onBack) {
+            Icon(painterResource(CoreR.drawable.ic_mut2_back), null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        Row(Modifier.weight(1f).clickable(onClick = onProfileClick), verticalAlignment = Alignment.CenterVertically) {
+            AvatarCircle(header?.peerAvatarUrl, 36.dp, header?.peerUsername?.firstOrNull()?.toString() ?: "U")
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(header?.peerUsername.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("@${header?.peerUsername.orEmpty()}", color = Color(0xFFA8A8A8), fontSize = 12.sp, maxLines = 1)
+            }
         }
     }
 }
 
 @Composable
-fun MessageBubble(m: MessageRow, mine: Boolean, modifier: Modifier = Modifier) {
+private fun PeerHeroCard(header: PeerHeader, onViewProfile: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AvatarCircle(header.peerAvatarUrl, 88.dp, header.peerUsername.firstOrNull()?.toString() ?: "U")
+        Spacer(Modifier.height(10.dp))
+        Text(header.peerUsername, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("@${header.peerUsername} · Mut2", color = Color(0xFFA8A8A8), fontSize = 13.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            stringResource(R.string.followers_following, header.peerFollowers, header.peerFollowing),
+            color = Color(0xFFA8A8A8),
+            fontSize = 12.5.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(PillSurface).clickable(onClick = onViewProfile).padding(horizontal = 16.dp, vertical = 7.dp)
+        ) {
+            Text("View profile", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+fun MessageBubble(m: MessageRow, mine: Boolean, peerAvatar: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val fade by animateFloatAsState(if (m.pending) 0.55f else 1f, label = "fade")
     val isText = m.kind == "text" || m.kind == "story_reply"
-    val bubbleColor = when {
-        !isText -> Color.Transparent
-        mine -> Color(0xFF3797F0)
-        else -> Color(0xFF262626)
-    }
 
     Row(
         modifier.fillMaxWidth().alpha(fade),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Bottom,
     ) {
+        if (!mine) {
+            AvatarCircle(peerAvatar, 28.dp)
+            Spacer(Modifier.width(8.dp))
+        }
         Box(
             Modifier
-                .clip(RoundedCornerShape(18.dp))
-                .background(bubbleColor)
-                .padding(if (isText) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else PaddingValues(0.dp)),
+                .widthIn(max = 270.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .then(
+                    when {
+                        !isText -> Modifier
+                        mine -> Modifier.background(OutgoingPurple)
+                        else -> Modifier.background(PillSurface)
+                    }
+                )
+                .padding(if (isText) PaddingValues(horizontal = 14.dp, vertical = 9.dp) else PaddingValues(0.dp)),
         ) {
             when (m.kind) {
                 "image", "gif" -> AsyncImage(
                     model = m.mediaUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(220.dp, 260.dp).clip(RoundedCornerShape(16.dp)),
+                    modifier = Modifier.size(210.dp, 250.dp).clip(RoundedCornerShape(18.dp)),
                 )
                 "video" -> Box(
-                    Modifier
-                        .size(200.dp, 260.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF1C1C1C))
-                        .clickable {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(m.mediaUrl.orEmpty())))
-                        },
+                    Modifier.size(200.dp, 250.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1C))
+                        .clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(m.mediaUrl.orEmpty()))) },
                     contentAlignment = Alignment.Center,
-                ) {
-                    Text("▶", color = Color.White, fontSize = 40.sp)
-                }
+                ) { Text("▶", color = Color.White, fontSize = 40.sp) }
                 "story_reply" -> Column {
                     AsyncImage(
                         model = m.storyThumbUrl,
@@ -213,20 +296,17 @@ fun MessageBubble(m: MessageRow, mine: Boolean, modifier: Modifier = Modifier) {
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(120.dp, 160.dp).clip(RoundedCornerShape(12.dp)),
                     )
-                    if (!m.body.isNullOrBlank()) {
-                        Text(m.body, color = Color.White, modifier = Modifier.padding(top = 6.dp))
-                    }
+                    if (!m.body.isNullOrBlank()) Text(m.body, color = Color.White, modifier = Modifier.padding(top = 6.dp))
                 }
-                else -> Text(m.body.orEmpty(), color = Color.White)
+                else -> Text(m.body.orEmpty(), color = Color.White, fontSize = 14.5.sp, lineHeight = 19.sp)
             }
         }
-        if (m.failed) Text(" !", color = Color(0xFFFF6B6B), fontWeight = FontWeight.Bold)
+        if (m.failed) Text(" !", color = Color(0xFFFF453A), fontWeight = FontWeight.Bold)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Composer(
+private fun InstagramComposer(
     value: String,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -234,34 +314,46 @@ private fun Composer(
     onGif: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(PillSurface)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onMedia) { Text("🖼", fontSize = 20.sp) }
-        TextButton(onClick = onGif) { Text("GIF", color = Color.White, fontWeight = FontWeight.Bold) }
-        TextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = { Text(stringResource(R.string.message_placeholder), color = Color(0xFF8E8E8E)) },
-            shape = RoundedCornerShape(24.dp),
-            maxLines = 4,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color(0xFF262626),
-                unfocusedContainerColor = Color(0xFF262626),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-            ),
-            modifier = Modifier.weight(1f),
-        )
-        AnimatedVisibility(
-            visible = value.isNotBlank(),
-            enter = scaleIn() + fadeIn(),
-            exit = scaleOut() + fadeOut(),
+        Box(
+            modifier = Modifier.size(36.dp).clip(CircleShape).background(IgBlue).clickable(onClick = onMedia),
+            contentAlignment = Alignment.Center,
         ) {
-            TextButton(onClick = onSend) {
-                Text(stringResource(R.string.send), color = Color(0xFF3797F0), fontWeight = FontWeight.SemiBold)
+            Text("📷", fontSize = 16.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(stringResource(R.string.message_placeholder), color = Color(0xFFA8A8A8), fontSize = 15.sp)
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                maxLines = 4,
+                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                cursorBrush = SolidColor(Color.White),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isBlank()) {
+            TextButton(onClick = onMedia, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("🖼", fontSize = 19.sp) }
+            TextButton(onClick = onGif, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text("GIF", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        } else {
+            AnimatedVisibility(visible = true, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(IgBlue).clickable(onClick = onSend).padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Icon(painterResource(CoreR.drawable.ic_send), null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
@@ -277,12 +369,9 @@ private fun GifSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
     var retry by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(query, retry) {
-        delay(400) // debounce: typing cancels the previous request
-        loading = true
-        error = null
-        runCatching { GiphyRepository.search(query.trim()) }
-            .onSuccess { gifs = it }
-            .onFailure { error = it.message ?: "error" }
+        delay(400)
+        loading = true; error = null
+        runCatching { GiphyRepository.search(query.trim()) }.onSuccess { gifs = it }.onFailure { error = it.message ?: "error" }
         loading = false
     }
 
@@ -297,19 +386,12 @@ private fun GifSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
             )
             Spacer(Modifier.height(10.dp))
             when {
-                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                error != null -> Column(
-                    Modifier.fillMaxWidth().height(300.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
+                loading -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = IgBlue)
+                error != null -> Column(Modifier.fillMaxWidth().height(300.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text(stringResource(R.string.gif_error), color = Color.White)
                     Button(onClick = { retry++ }) { Text(stringResource(R.string.retry)) }
                 }
-                gifs.isEmpty() -> Box(
-                    Modifier.fillMaxWidth().height(300.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                gifs.isEmpty() -> Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.no_gifs), color = Color(0xFF8E8E8E))
                 }
                 else -> LazyVerticalGrid(
@@ -324,10 +406,7 @@ private fun GifSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
                             model = g.preview,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onPick(g.full) },
+                            modifier = Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).clickable { onPick(g.full) },
                         )
                     }
                 }
