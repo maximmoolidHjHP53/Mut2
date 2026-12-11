@@ -5,13 +5,8 @@ import android.os.SystemClock
 import java.io.File
 
 object Mut2StartupCache {
-    private const val PREFS = "mut2_local_startup_cache_v2"
-    private const val KEY_USERNAME = "cached_username"
-    private const val KEY_AVATAR_URL = "cached_avatar_url"
-    private const val KEY_BG_URL = "cached_bg_url"
-    private const val KEY_BG_TYPE = "cached_bg_type"
-    private const val KEY_LOCAL_AVATAR = "cached_local_avatar"
-    private const val KEY_LOCAL_BG = "cached_local_bg"
+    private const val PREFS = "mut2_local_startup_cache_v3"
+    private const val KEY_ACTIVE_UID = "active_uid"
 
     @Volatile var appStartElapsedMs: Long = 0L
         private set
@@ -24,40 +19,83 @@ object Mut2StartupCache {
     fun isGooglePhoto(url: String?): Boolean =
         !url.isNullOrBlank() && (url.contains("googleusercontent.com", ignoreCase = true) || url.contains("ggpht.com", ignoreCase = true))
 
-    fun saveProfileSnapshot(context: Context, username: String, avatarUrl: String?, backgroundUrl: String? = null, backgroundType: String? = null) {
-        val e = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (username.isNotBlank()) e.putString(KEY_USERNAME, username)
-        if (!avatarUrl.isNullOrBlank() && !isGooglePhoto(avatarUrl)) e.putString(KEY_AVATAR_URL, avatarUrl)
-        if (!backgroundUrl.isNullOrBlank()) e.putString(KEY_BG_URL, backgroundUrl)
-        if (!backgroundType.isNullOrBlank()) e.putString(KEY_BG_TYPE, backgroundType)
-        e.apply()
-    }
-
-    fun saveLocalCachedMedia(context: Context, localAvatarPath: String? = null, localBgPath: String? = null, bgType: String? = null) {
-        val e = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (!localAvatarPath.isNullOrBlank()) e.putString(KEY_LOCAL_AVATAR, localAvatarPath)
-        if (!localBgPath.isNullOrBlank()) e.putString(KEY_LOCAL_BG, localBgPath)
-        if (!bgType.isNullOrBlank()) e.putString(KEY_BG_TYPE, bgType)
-        e.apply()
-    }
-
-    fun getCachedUsername(context: Context): String =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_USERNAME, "").orEmpty()
-
-    fun getCachedAvatarUrl(context: Context): String? {
+    fun setActiveUser(context: Context, uid: String?) {
         val sp = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val local = sp.getString(KEY_LOCAL_AVATAR, null)
+        val prev = sp.getString(KEY_ACTIVE_UID, null)
+        if (uid.isNullOrBlank() || (prev != null && prev != uid)) {
+            sp.edit().clear().apply()
+        }
+        if (!uid.isNullOrBlank()) {
+            sp.edit().putString(KEY_ACTIVE_UID, uid).apply()
+        }
+    }
+
+    fun clear(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
+    private fun prefix(context: Context, uid: String?): String {
+        val id = uid ?: context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ACTIVE_UID, null)
+        return if (id.isNullOrBlank()) "anon_" else "${id}_"
+    }
+
+    fun saveProfileSnapshot(
+        context: Context,
+        username: String,
+        avatarUrl: String?,
+        backgroundUrl: String? = null,
+        backgroundType: String? = null,
+        uid: String? = null,
+    ) {
+        val p = prefix(context, uid)
+        val e = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (!uid.isNullOrBlank()) e.putString(KEY_ACTIVE_UID, uid)
+        if (username.isNotBlank()) e.putString("${p}username", username)
+        if (avatarUrl != null && !isGooglePhoto(avatarUrl)) e.putString("${p}avatar_url", avatarUrl)
+        if (backgroundUrl != null) e.putString("${p}bg_url", backgroundUrl)
+        if (backgroundType != null) e.putString("${p}bg_type", backgroundType)
+        e.apply()
+    }
+
+    fun saveLocalCachedMedia(
+        context: Context,
+        localAvatarPath: String? = null,
+        localBgPath: String? = null,
+        bgType: String? = null,
+        uid: String? = null,
+    ) {
+        val p = prefix(context, uid)
+        val e = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (!uid.isNullOrBlank()) e.putString(KEY_ACTIVE_UID, uid)
+        if (!localAvatarPath.isNullOrBlank()) e.putString("${p}local_avatar", localAvatarPath)
+        if (!localBgPath.isNullOrBlank()) e.putString("${p}local_bg", localBgPath)
+        if (!bgType.isNullOrBlank()) e.putString("${p}bg_type", bgType)
+        e.apply()
+    }
+
+    fun getCachedUsername(context: Context, uid: String? = null): String {
+        val p = prefix(context, uid)
+        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("${p}username", "").orEmpty()
+    }
+
+    fun getCachedAvatarUrl(context: Context, uid: String? = null): String? {
+        val p = prefix(context, uid)
+        val sp = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val local = sp.getString("${p}local_avatar", null)
         if (!local.isNullOrBlank() && File(local).exists()) return local
-        val remote = sp.getString(KEY_AVATAR_URL, null)
+        val remote = sp.getString("${p}avatar_url", null)
         return remote?.takeUnless { isGooglePhoto(it) }
     }
 
-    fun getCachedBackgroundUrl(context: Context): String? {
+    fun getCachedBackgroundUrl(context: Context, uid: String? = null): String? {
+        val p = prefix(context, uid)
         val sp = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val local = sp.getString(KEY_LOCAL_BG, null)
-        return if (!local.isNullOrBlank() && File(local).exists()) local else sp.getString(KEY_BG_URL, null)
+        val local = sp.getString("${p}local_bg", null)
+        return if (!local.isNullOrBlank() && File(local).exists()) local else sp.getString("${p}bg_url", null)
     }
 
-    fun getCachedBackgroundType(context: Context): String? =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_BG_TYPE, null)
+    fun getCachedBackgroundType(context: Context, uid: String? = null): String? {
+        val p = prefix(context, uid)
+        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("${p}bg_type", null)
+    }
 }

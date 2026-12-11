@@ -94,9 +94,9 @@ class ProfileViewModel @Inject constructor(
     private val _state = MutableStateFlow(
         ProfileUiState(
             username = Mut2StartupCache.getCachedUsername(context),
-            avatarUrl = Mut2StartupCache.getCachedAvatarUrl(context),
-            backgroundUrl = Mut2StartupCache.getCachedBackgroundUrl(context),
-            backgroundType = Mut2StartupCache.getCachedBackgroundType(context),
+            avatarUrl = Mut2StartupCache.getCachedAvatarUrl(context, uid),
+            backgroundUrl = Mut2StartupCache.getCachedBackgroundUrl(context, uid),
+            backgroundType = Mut2StartupCache.getCachedBackgroundType(context, uid),
         )
     )
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
@@ -104,7 +104,21 @@ class ProfileViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             supabase.auth.sessionStatus.collect { status ->
-                if (status is SessionStatus.Authenticated) refresh()
+                when (status) {
+                    is SessionStatus.Authenticated -> {
+                        val uid = status.session.user?.id
+                        Mut2StartupCache.setActiveUser(context, uid)
+                        if (_state.value.userId.isNotBlank() && _state.value.userId != uid) {
+                            _state.value = ProfileUiState(userId = uid.orEmpty())
+                        }
+                        refresh()
+                    }
+                    is SessionStatus.NotAuthenticated -> {
+                        Mut2StartupCache.clear(context)
+                        _state.value = ProfileUiState(loading = false)
+                    }
+                    else -> Unit
+                }
             }
         }
         refresh()
@@ -113,6 +127,10 @@ class ProfileViewModel @Inject constructor(
     fun refresh() {
         val currentUser = supabase.auth.currentUserOrNull() ?: return
         val uid = currentUser.id
+        Mut2StartupCache.setActiveUser(context, uid)
+        if (_state.value.userId.isNotBlank() && _state.value.userId != uid) {
+            _state.value = ProfileUiState(userId = uid)
+        }
         val emailPrefix = currentUser.email?.substringBefore('@').orEmpty()
 
         viewModelScope.launch {
@@ -152,17 +170,14 @@ class ProfileViewModel @Inject constructor(
                 val resolvedUsername = profile?.username?.takeIf { it.isNotBlank() } ?: emailPrefix
                 val resolvedFullName = profile?.fullName.orEmpty()
 
-                // Strictly use Supabase profiles.profile_image_url (ignore Google OAuth photos)
+                // Strictly use this user's own Supabase row (never inherit another account's cached media)
                 val rawSupabaseAvatar = profile?.profileImageUrl?.takeUnless { Mut2StartupCache.isGooglePhoto(it) }
                 val resolvedAvatarUrl = MediaUrls.publicUrl(rawSupabaseAvatar, "avatars")
-                    ?: Mut2StartupCache.getCachedAvatarUrl(context)
 
                 val resolvedBgUrl = MediaUrls.publicUrl(profile?.backgroundUrl, "posts")
-                    ?: Mut2StartupCache.getCachedBackgroundUrl(context)
                 val resolvedBgType = profile?.backgroundType?.takeIf { it.isNotBlank() }
-                    ?: Mut2StartupCache.getCachedBackgroundType(context)
 
-                Mut2StartupCache.saveProfileSnapshot(context, resolvedUsername, resolvedAvatarUrl, resolvedBgUrl, resolvedBgType)
+                Mut2StartupCache.saveProfileSnapshot(context, resolvedUsername, resolvedAvatarUrl, resolvedBgUrl, resolvedBgType, uid)
 
                 _state.update {
                     it.copy(
@@ -313,5 +328,9 @@ class ProfileViewModel @Inject constructor(
         return ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 86, it) }.toByteArray()
     }
 
-    fun signOut() { viewModelScope.launch { runCatching { supabase.auth.signOut() } } }
+    fun signOut() {
+        Mut2StartupCache.clear(context)
+        _state.value = ProfileUiState(loading = false)
+        viewModelScope.launch { runCatching { supabase.auth.signOut() } }
+    }
 }

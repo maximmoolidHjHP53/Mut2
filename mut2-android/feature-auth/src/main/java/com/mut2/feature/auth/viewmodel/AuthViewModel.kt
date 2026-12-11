@@ -266,7 +266,10 @@ class AuthViewModel @Inject constructor(
     }
 
     fun signOut() {
-        viewModelScope.launch { repository.signOut() }
+        viewModelScope.launch {
+            runCatching { repository.signOut() }
+            _gate.value = Gate.SignedOut
+        }
     }
 
     private fun launchAuth(block: suspend () -> Unit) {
