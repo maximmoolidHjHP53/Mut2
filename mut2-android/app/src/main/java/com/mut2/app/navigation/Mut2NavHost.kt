@@ -223,6 +223,7 @@ fun Mut2App(
                 currentRoute = currentRoute,
                 avatarUrl = effectiveAvatarUrl,
                 username = effectiveUsername,
+                isOnline = profileState.isOnline,
                 onSelect = { navigateTo(it) },
             )
         },
@@ -325,6 +326,7 @@ private fun Mut2BottomBar(
     currentRoute: String?,
     avatarUrl: String?,
     username: String,
+    isOnline: Boolean = true,
     onSelect: (Mut2Destination) -> Unit,
 ) {
     val context = LocalContext.current
@@ -400,7 +402,7 @@ private fun Mut2BottomBar(
                                 .background(Mut2Black)
                                 .padding(1.5.dp)
                                 .clip(CircleShape)
-                                .background(if (profileState.isOnline) Color(0xFF30D158) else Color(0xFF8E8E93)),
+                                .background(if (isOnline) Color(0xFF30D158) else Color(0xFF8E8E93)),
                         )
                       }
                     } else {
