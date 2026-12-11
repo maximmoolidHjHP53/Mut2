@@ -3,7 +3,16 @@ package com.mut2.feature.profile.ui
 import android.app.LocaleManager
 import android.content.Intent
 import android.os.Build
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.os.LocaleList
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.FileOutputStream
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +29,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -299,11 +309,49 @@ private fun ProfileTabItem(iconRes: Int, selected: Boolean, onClick: () -> Unit,
 @Composable
 private fun ProfileGridTile(post: ProfileGridPostUi) {
     val context = LocalContext.current
-    val request = remember(post.imageUrl) {
-        post.imageUrl?.let { ImageRequest.Builder(context).data(it).size(360, 360).allowHardware(true).crossfade(false).build() }
-    }
+    val url = post.imageUrl
+    var loaded by remember(url) { mutableStateOf(false) }
+
     Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF17171E))) {
-        if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (url != null && post.isVideo) {
+            val thumb by produceState<ImageBitmap?>(null, url) {
+                value = withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "profile_grid_thumbs").apply { mkdirs() }
+                    val diskFile = File(dir, "${url.hashCode()}.jpg")
+                    if (diskFile.exists() && diskFile.length() > 0L) {
+                        return@withContext BitmapFactory.decodeFile(diskFile.absolutePath)?.asImageBitmap()
+                    }
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(url, HashMap())
+                        val raw = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: retriever.frameAtTime ?: return@withContext null
+                        val scaled = Bitmap.createScaledBitmap(raw, 360, 360, true)
+                        runCatching { FileOutputStream(diskFile).use { scaled.compress(Bitmap.CompressFormat.JPEG, 80, it) } }
+                        scaled.asImageBitmap()
+                    } catch (_: Exception) {
+                        null
+                    } finally {
+                        runCatching { retriever.release() }
+                    }
+                }
+            }
+            if (thumb != null) {
+                Image(bitmap = thumb!!, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Box(modifier = Modifier.fillMaxSize().blur(14.dp).background(Color(0xFF22222B)))
+            }
+        } else if (url != null) {
+            val request = remember(url) {
+                ImageRequest.Builder(context).data(url).size(360, 360).allowHardware(true).crossfade(160).build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true },
+                modifier = Modifier.fillMaxSize().then(if (!loaded) Modifier.blur(14.dp) else Modifier),
+            )
+        }
     }
 }
 

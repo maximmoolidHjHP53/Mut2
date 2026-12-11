@@ -14,6 +14,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,14 +41,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -229,7 +234,39 @@ private fun PostMedia(
         val context = LocalContext.current
         val url = post.mediaUrl
 
+        // Progressive blurred ambient placeholder while media initializes or caches
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(20.dp)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            post.mediaStart.copy(alpha = 0.28f),
+                            Color(0xFF181820),
+                            post.mediaEnd.copy(alpha = 0.28f),
+                        )
+                    )
+                ),
+        )
+
         if (url != null && post.isVideo) {
+            // Instant cached video thumbnail underneath TextureView so paused videos are never blank
+            val cachedFrame by produceState<ImageBitmap?>(
+                initialValue = Mut2MediaFrameCache.getMemory(url),
+                url,
+            ) {
+                value = Mut2MediaFrameCache.getOrExtractVideoFrame(context, url)
+            }
+            cachedFrame?.let { frame ->
+                Image(
+                    bitmap = frame,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
             InstagramFeedVideoSurface(
                 videoUrl = url,
                 isPlaying = isPlaying,
@@ -238,19 +275,23 @@ private fun PostMedia(
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (url != null) {
+            var imageLoaded by remember(url) { mutableStateOf(false) }
             val mediaRequest = remember(url) {
                 ImageRequest.Builder(context)
                     .data(url)
                     .size(720, 405)
                     .allowHardware(true)
-                    .crossfade(false)
+                    .crossfade(180)
                     .build()
             }
             AsyncImage(
                 model = mediaRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                onSuccess = { imageLoaded = true },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (!imageLoaded) Modifier.blur(16.dp) else Modifier),
             )
         }
 
@@ -353,7 +394,11 @@ private fun InstagramFeedVideoSurface(
                                         val vol = if (muted || !isPlaying) 0f else 1f
                                         readyPlayer.setVolume(vol, vol)
                                         finished = false
-                                        if (isPlaying) readyPlayer.start()
+                                        if (isPlaying) {
+                                            readyPlayer.start()
+                                        } else {
+                                            readyPlayer.seekTo(1)
+                                        }
                                     }
                                     mp.setOnCompletionListener {
                                         finished = true
