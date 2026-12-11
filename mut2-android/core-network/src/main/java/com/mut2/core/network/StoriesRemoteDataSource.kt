@@ -8,12 +8,12 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
-import io.github.jan.supabase.realtime.PostgresAction
-import io.github.jan.supabase.realtime.channel
-import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.storage.storage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -51,6 +51,12 @@ private data class NewStoryInsert(
     @SerialName("user_id") val userId: String,
     @SerialName("media_url") val mediaUrl: String,
     @SerialName("expires_at") val expiresAt: String,
+)
+
+@Serializable
+private data class LatestRowHead(
+    val id: String,
+    @SerialName("created_at") val createdAt: String = "",
 )
 
 @Serializable
@@ -94,29 +100,42 @@ class StoriesRemoteDataSource @Inject constructor(
     fun currentUserId(): String? = supabase.auth.currentUserOrNull()?.id
 
     fun realtimePostsFlow(): Flow<Unit> = flow {
-        val ch = supabase.channel("mut2-posts-rt-${System.nanoTime()}")
-        try {
-            ch.subscribe()
-            ch.postgresChangeFlow<PostgresAction>(schema = "public") {
-                table = "posts"
-            }.collect { emit(Unit) }
-        } finally {
-            runCatching { ch.unsubscribe() }
+        var lastHead: String? = null
+        while (true) {
+            delay(4000L)
+            val head = runCatching {
+                supabase.from("posts").select(Columns.list("id", "created_at")) {
+                    order("created_at", Order.DESCENDING)
+                    limit(1)
+                }.decodeSingleOrNull<LatestRowHead>()?.id
+            }.getOrNull()
+            if (head != null) {
+                if (lastHead != null && lastHead != head) {
+                    emit(Unit)
+                }
+                lastHead = head
+            }
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
     fun realtimeStoriesFlow(): Flow<Unit> = flow {
-        val ch = supabase.channel("mut2-stories-rt-${System.nanoTime()}")
-        try {
-            ch.subscribe()
-            ch.postgresChangeFlow<PostgresAction>(schema = "public") {
-                table = "stories"
-            }.collect { emit(Unit) }
-        } finally {
-            runCatching { ch.unsubscribe() }
+        var lastHead: String? = null
+        while (true) {
+            delay(5000L)
+            val head = runCatching {
+                supabase.from("stories").select(Columns.list("id", "created_at")) {
+                    order("created_at", Order.DESCENDING)
+                    limit(1)
+                }.decodeSingleOrNull<LatestRowHead>()?.id
+            }.getOrNull()
+            if (head != null) {
+                if (lastHead != null && lastHead != head) {
+                    emit(Unit)
+                }
+                lastHead = head
+            }
         }
-    }
-
+    }.flowOn(Dispatchers.IO)
 
     private fun userPrefs() = context.applicationContext.getSharedPreferences(
         "mut2_stories_cache_${currentUserId() ?: "anon"}",
@@ -133,12 +152,10 @@ class StoriesRemoteDataSource @Inject constructor(
         }.getOrDefault(emptyList())
     }
 
-    /** Loads active stories from self + followers/following network, filtered via RustCoreBridge. */
     suspend fun activeStories(): List<ActiveStoryDto> {
         val uid = currentUserId() ?: return emptyList()
         val now = Instant.now().toString()
 
-        // Find all connected users (people I follow + people who follow me)
         val edges = runCatching {
             supabase.from("followers").select(Columns.list("follower_id", "following_id")) {
                 filter {
@@ -209,9 +226,10 @@ class StoriesRemoteDataSource @Inject constructor(
         if (storyId.startsWith("local_")) return
         runCatching {
             supabase.from("story_views").upsert(
-                StoryViewRow(storyId = storyId, viewerId = uid),
-                onConflict = "story_id,viewer_id",
-            )
+                listOf(StoryViewRow(storyId = storyId, viewerId = uid))
+            ) {
+                onConflict = "story_id,viewer_id"
+            }
         }
     }
 
@@ -234,9 +252,10 @@ class StoriesRemoteDataSource @Inject constructor(
         runCatching {
             if (liked) {
                 supabase.from("story_likes").upsert(
-                    StoryLikeRow(storyId = storyId, userId = uid),
-                    onConflict = "story_id,user_id",
-                )
+                    listOf(StoryLikeRow(storyId = storyId, userId = uid))
+                ) {
+                    onConflict = "story_id,user_id"
+                }
             } else {
                 supabase.from("story_likes").delete {
                     filter {
