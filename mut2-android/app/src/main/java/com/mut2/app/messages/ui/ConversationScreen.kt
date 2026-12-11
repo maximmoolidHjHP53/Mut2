@@ -137,8 +137,7 @@ fun ConversationScreen(
             value = input,
             onValueChange = { input = it },
             onSend = {
-                val prefix = replyingTo?.body?.take(20)?.let { "↩ "$it"
-" }.orEmpty()
+                val prefix = replyingTo?.body?.take(20)?.let { "↩ $it | " }.orEmpty()
                 vm.sendText(prefix + input)
                 input = ""
                 replyingTo = null
