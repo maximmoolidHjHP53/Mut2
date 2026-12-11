@@ -21,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -120,7 +121,7 @@ fun InstagramProfileScreen(
                     Box(modifier = Modifier.fillMaxWidth()) {
                         val bgModel: Any? = state.backgroundUrl?.let { if (it.startsWith("/")) File(it) else it }
                         if (bgModel != null) {
-                            Box(modifier = Modifier.matchParentSize()) {
+                            Box(modifier = Modifier.matchParentSize().clipToBounds()) {
                                 if (state.backgroundType == "video") LoopingProfileBackgroundVideo(bgModel, Modifier.fillMaxSize())
                                 else AsyncImage(
                                     model = remember(bgModel) { ImageRequest.Builder(context).data(bgModel).size(1080, 720).allowHardware(true).crossfade(false).build() },

@@ -170,11 +170,15 @@ class ProfileViewModel @Inject constructor(
                 val resolvedUsername = profile?.username?.takeIf { it.isNotBlank() } ?: emailPrefix
                 val resolvedFullName = profile?.fullName.orEmpty()
 
+                // Permanent cloud URL from Supabase profiles row (survives app updates & reinstalls)
                 val rawSupabaseAvatar = profile?.profileImageUrl?.takeUnless { Mut2StartupCache.isGooglePhoto(it) }
                 val resolvedAvatarUrl = MediaUrls.publicUrl(rawSupabaseAvatar, "avatars")
+                    ?: Mut2StartupCache.getCachedAvatarUrl(context, uid)
 
                 val resolvedBgUrl = MediaUrls.publicUrl(profile?.backgroundUrl, "posts")
+                    ?: Mut2StartupCache.getCachedBackgroundUrl(context, uid)
                 val resolvedBgType = profile?.backgroundType?.takeIf { it.isNotBlank() }
+                    ?: Mut2StartupCache.getCachedBackgroundType(context, uid)
 
                 Mut2StartupCache.saveProfileSnapshot(context, resolvedUsername, resolvedAvatarUrl, resolvedBgUrl, resolvedBgType, uid)
 
@@ -213,32 +217,34 @@ class ProfileViewModel @Inject constructor(
         fullName: String, username: String, bio: String, website: String, pronouns: String,
         newAvatarUri: Uri?, newBackgroundUri: Uri?, newBackgroundIsVideo: Boolean, onDone: () -> Unit,
     ) {
-        val uid = supabase.auth.currentUserOrNull()?.id ?: return
+        val currentUser = supabase.auth.currentUserOrNull() ?: return
+        val uid = currentUser.id
         viewModelScope.launch {
             _state.update { it.copy(saving = true) }
             try {
-                var finalAvatarUrl = _state.value.avatarUrl
-                var finalBgUrl = _state.value.backgroundUrl
+                var remoteAvatarUrl: String? = _state.value.avatarUrl?.takeIf { it.startsWith("http") }
+                var remoteBgUrl: String? = _state.value.backgroundUrl?.takeIf { it.startsWith("http") }
                 var finalBgType = _state.value.backgroundType
                 val stamp = System.currentTimeMillis()
 
                 withContext(Dispatchers.IO) {
                     val cacheDir = File(context.cacheDir, "profile_media").apply { mkdirs() }
+
+                    // 1. Upload avatar to Supabase Storage ("avatars/{uid}/avatar_<ts>.jpg") & cache locally
                     if (newAvatarUri != null) {
                         val bytes = encodeJpeg(newAvatarUri, 512, square = true)
                         val localFile = File(cacheDir, "avatar_$stamp.jpg").apply { writeBytes(bytes) }
                         Mut2StartupCache.saveLocalCachedMedia(context, localAvatarPath = localFile.absolutePath, uid = uid)
-                        finalAvatarUrl = localFile.absolutePath
 
-                        val path = "$uid/avatar_$stamp.jpg"
-                        supabase.storage.from("avatars").upload(path, bytes) { upsert = true }
-                        MediaUrls.publicUrl(path, "avatars")?.let { base ->
-                            val busted = "$base?v=$stamp"
-                            finalAvatarUrl = busted
-                            Mut2StartupCache.saveProfileSnapshot(context, username, busted, uid = uid)
-                        }
+                        val storagePath = "$uid/avatar_$stamp.jpg"
+                        supabase.storage.from("avatars").upload(storagePath, bytes) { upsert = true }
+                        val base = MediaUrls.publicUrl(storagePath, "avatars")
+                            ?: error("Failed to build avatar public URL")
+                        remoteAvatarUrl = "$base?v=$stamp"
+                        Mut2StartupCache.saveProfileSnapshot(context, username, remoteAvatarUrl, uid = uid)
                     }
 
+                    // 2. Upload cover photo/video to Supabase Storage ("posts/{uid}/bg_<ts>.ext") & cache locally
                     if (newBackgroundUri != null) {
                         val ext = if (newBackgroundIsVideo) "mp4" else "jpg"
                         val bgType = if (newBackgroundIsVideo) "video" else "image"
@@ -249,38 +255,36 @@ class ProfileViewModel @Inject constructor(
                         }
                         val localBg = File(cacheDir, "bg_$stamp.$ext").apply { writeBytes(bytes) }
                         Mut2StartupCache.saveLocalCachedMedia(context, localBgPath = localBg.absolutePath, bgType = bgType, uid = uid)
-                        finalBgUrl = localBg.absolutePath
+
+                        val storagePath = "$uid/bg_$stamp.$ext"
+                        supabase.storage.from("posts").upload(storagePath, bytes) { upsert = true }
+                        val base = MediaUrls.publicUrl(storagePath, "posts")
+                            ?: error("Failed to build background public URL")
+                        remoteBgUrl = "$base?v=$stamp"
                         finalBgType = bgType
-
-                        val path = "$uid/bg_$stamp.$ext"
-                        supabase.storage.from("posts").upload(path, bytes) { upsert = true }
-                        MediaUrls.publicUrl(path, "posts")?.let { base ->
-                            val busted = "$base?v=$stamp"
-                            finalBgUrl = busted
-                            Mut2StartupCache.saveProfileSnapshot(context, username, finalAvatarUrl, busted, bgType, uid)
-                        }
+                        Mut2StartupCache.saveProfileSnapshot(context, username, remoteAvatarUrl, remoteBgUrl, bgType, uid)
                     }
 
+                    // 3. Persist permanent public URLs and profile fields into public.profiles
                     val cleanUser = username.trim()
-                    runCatching {
-                        supabase.from("profiles").update({
-                            set("full_name", fullName.trim())
-                            if (cleanUser.isNotBlank()) {
-                                set("username", cleanUser)
-                                set("username_lower", cleanUser.lowercase())
-                            }
-                            set("bio", bio.trim())
-                            set("website", website.trim())
-                            if (finalAvatarUrl != null && finalAvatarUrl!!.startsWith("http")) {
-                                set("profile_image_url", finalAvatarUrl)
-                            }
-                        }) { filter { eq("id", uid) } }
-                    }
+                    supabase.from("profiles").update({
+                        set("full_name", fullName.trim())
+                        if (cleanUser.isNotBlank()) {
+                            set("username", cleanUser)
+                            set("username_lower", cleanUser.lowercase())
+                        }
+                        set("bio", bio.trim())
+                        set("website", website.trim())
+                        if (remoteAvatarUrl != null) {
+                            set("profile_image_url", remoteAvatarUrl)
+                        }
+                    }) { filter { eq("id", uid) } }
+
                     runCatching {
                         supabase.from("profiles").update({
                             set("pronouns", pronouns.trim())
-                            if (finalBgUrl != null && finalBgUrl!!.startsWith("http")) {
-                                set("background_url", finalBgUrl)
+                            if (remoteBgUrl != null) {
+                                set("background_url", remoteBgUrl)
                                 set("background_type", finalBgType)
                             }
                         }) { filter { eq("id", uid) } }
@@ -295,8 +299,8 @@ class ProfileViewModel @Inject constructor(
                         bio = bio.trim(),
                         website = website.trim(),
                         pronouns = pronouns.trim(),
-                        avatarUrl = finalAvatarUrl,
-                        backgroundUrl = finalBgUrl,
+                        avatarUrl = remoteAvatarUrl ?: it.avatarUrl,
+                        backgroundUrl = remoteBgUrl ?: it.backgroundUrl,
                         backgroundType = finalBgType,
                     )
                 }
