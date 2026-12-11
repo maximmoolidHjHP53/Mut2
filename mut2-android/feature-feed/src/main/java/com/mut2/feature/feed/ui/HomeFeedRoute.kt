@@ -29,6 +29,7 @@ fun HomeFeedRoute(
             runCatching { listState.animateScrollToItem(0) }
         }
     }
+    val followGraph by viewModel.followGraph.collectAsState()
     val stories by viewModel.stories.collectAsState()
     val storyGroups by viewModel.storyGroups.collectAsState()
     val storyPublishing by viewModel.storyPublishing.collectAsState()
@@ -40,6 +41,8 @@ fun HomeFeedRoute(
 
     HomeFeedScreen(
         listState = listState,
+        followGraph = followGraph,
+        onToggleFollow = { uid, follow -> viewModel.toggleFollowUser(uid, follow) },
         stories = stories,
         storyGroups = storyGroups,
         storyPublishing = storyPublishing,

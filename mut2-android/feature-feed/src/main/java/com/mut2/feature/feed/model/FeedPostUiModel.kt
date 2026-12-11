@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 @Immutable
 data class FeedPostUiModel(
     val id: String,
+    val authorId: String = "",
     val username: String,
     val avatarColor: Color,
     val audioLabel: String?,

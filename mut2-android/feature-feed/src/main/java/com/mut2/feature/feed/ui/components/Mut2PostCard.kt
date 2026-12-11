@@ -95,9 +95,18 @@ private val CaptionStyle = TextStyle(
     color = Mut2TextPrimary,
 )
 
+enum class FollowRelation {
+    Self,
+    NotFollowing,
+    FollowBack,
+    Following,
+}
+
 @Composable
 fun Mut2PostCard(
     post: FeedPostUiModel,
+    followRelation: FollowRelation = FollowRelation.Self,
+    onFollowToggle: (Boolean) -> Unit = {},
     isPlaying: Boolean = true,
     globalMuted: Boolean = true,
     onGlobalMuteChange: (Boolean) -> Unit = {},
@@ -136,7 +145,7 @@ fun Mut2PostCard(
             .fillMaxWidth()
             .background(CardBackground),
     ) {
-        PostHeader(post = post, onMoreClick = onMoreClick)
+        PostHeader(post = post, followRelation = followRelation, onFollowToggle = onFollowToggle, onMoreClick = onMoreClick)
         PostMedia(
             post = post,
             isPlaying = isPlaying,
@@ -162,6 +171,8 @@ fun Mut2PostCard(
 @Composable
 private fun PostHeader(
     post: FeedPostUiModel,
+    followRelation: FollowRelation,
+    onFollowToggle: (Boolean) -> Unit,
     onMoreClick: () -> Unit,
 ) {
     Row(
@@ -203,6 +214,31 @@ private fun PostHeader(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
+            }
+        }
+        if (followRelation != FollowRelation.Self) {
+            val isFollowing = followRelation == FollowRelation.Following
+            val label = when (followRelation) {
+                FollowRelation.Following -> "Following"
+                FollowRelation.FollowBack -> "Follow back"
+                FollowRelation.NotFollowing -> "Follow"
+                FollowRelation.Self -> ""
+            }
+            Box(
+                modifier = Modifier
+                    .padding(end = 10.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isFollowing) Color(0xFF262629) else Color(0xFF0095F6))
+                    .clickable { onFollowToggle(!isFollowing) }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
         Icon(

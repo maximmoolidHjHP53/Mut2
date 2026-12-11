@@ -16,6 +16,8 @@ import com.mut2.core.database.PostInteractionRepository
 import com.mut2.core.network.ActiveStoryDto
 import com.mut2.core.network.CommentDto
 import com.mut2.core.network.CommentsRemoteDataSource
+import com.mut2.core.network.FollowGraphSnapshot
+import com.mut2.core.network.FollowRemoteDataSource
 import com.mut2.core.network.MediaUrls
 import com.mut2.core.network.StoriesRemoteDataSource
 import com.mut2.core.ui.cache.Mut2StartupCache
@@ -50,6 +52,7 @@ class FeedViewModel @Inject constructor(
     private val interactions: PostInteractionRepository,
     private val storiesSource: StoriesRemoteDataSource,
     private val commentsSource: CommentsRemoteDataSource,
+    private val followSource: FollowRemoteDataSource,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -58,12 +61,41 @@ class FeedViewModel @Inject constructor(
 
     fun triggerFeedRefresh() {
         _feedRefreshEvents.tryEmit(Unit)
+        refreshFollowGraph()
         refreshStories()
     }
 
     val posts: Flow<PagingData<FeedPostUiModel>> = feedRepository.feedPages()
         .map { pages -> pages.map { it.toFeedPostUiModel() } }
         .cachedIn(viewModelScope)
+
+    private val _followGraph = MutableStateFlow(followSource.getCachedGraph())
+    val followGraph: StateFlow<FollowGraphSnapshot> = _followGraph.asStateFlow()
+
+    fun refreshFollowGraph() {
+        viewModelScope.launch {
+            runCatching {
+                _followGraph.value = withContext(Dispatchers.IO) { followSource.fetchGraph() }
+            }
+        }
+    }
+
+    fun toggleFollowUser(targetUserId: String, follow: Boolean, onSynced: () -> Unit = {}) {
+        val prev = _followGraph.value
+        val nextFollowing = if (follow) prev.followingIds + targetUserId else prev.followingIds - targetUserId
+        _followGraph.value = prev.copy(followingIds = nextFollowing)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { followSource.setFollowing(targetUserId, follow) }
+                refreshStories()
+                onSynced()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _followGraph.value = prev
+            }
+        }
+    }
 
     private val _stories = MutableStateFlow<List<Mut2StoryUi>>(emptyList())
     val stories: StateFlow<List<Mut2StoryUi>> = _stories.asStateFlow()
@@ -408,7 +440,7 @@ private fun CommentDto.toCommentUiModel(
 }
 
 private fun PostEntity.toFeedPostUiModel(): FeedPostUiModel = FeedPostUiModel(
-    id = id, username = username, avatarColor = colorFor(authorId),
+    id = id, authorId = authorId, username = username, avatarColor = colorFor(authorId),
     avatarUrl = avatarPath?.takeUnless { Mut2StartupCache.isGooglePhoto(it) }?.let { MediaUrls.publicUrl(it, "avatars") },
     mediaUrl = MediaUrls.publicUrl(mediaPath, "posts"),
     audioLabel = audioLabel, caption = caption,

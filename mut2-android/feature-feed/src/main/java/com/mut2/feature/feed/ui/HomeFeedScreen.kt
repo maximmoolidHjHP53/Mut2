@@ -23,6 +23,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
+import com.mut2.core.network.FollowGraphSnapshot
 import com.mut2.core.ui.R as CoreR
 import com.mut2.core.ui.components.Mut2ScreenScaffold
 import com.mut2.core.ui.components.Mut2StoriesTray
@@ -38,6 +39,8 @@ import java.io.File
 @Composable
 fun HomeFeedScreen(
     stories: List<Mut2StoryUi>,
+    followGraph: FollowGraphSnapshot = FollowGraphSnapshot("", emptySet(), emptySet()),
+    onToggleFollow: (String, Boolean) -> Unit = { _, _ -> },
     listState: LazyListState = rememberLazyListState(),
     storyGroups: List<StoryAuthorGroupUi>,
     storyPublishing: Boolean,
@@ -229,6 +232,12 @@ fun HomeFeedScreen(
                             } else {
                                 rawPost
                             }
+                            val relation = when {
+                                post.authorId.isBlank() || post.authorId == followGraph.currentUserId -> FollowRelation.Self
+                                post.authorId in followGraph.followingIds -> FollowRelation.Following
+                                post.authorId in followGraph.followerIds -> FollowRelation.FollowBack
+                                else -> FollowRelation.NotFollowing
+                            }
                             Mut2PostCard(
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -238,6 +247,8 @@ fun HomeFeedScreen(
                                     ),
                                 ),
                                 post = post,
+                                followRelation = relation,
+                                onFollowToggle = { shouldFollow -> onToggleFollow(post.authorId, shouldFollow) },
                                 isPlaying = post.isVideo && (post.id == activeVideoPostId) && viewingStoryGroupIdx == null && editingStoryMedia == null,
                                 globalMuted = feedVideosMuted,
                                 onGlobalMuteChange = { feedVideosMuted = it },
