@@ -23,4 +23,5 @@
         <item quantity="many">منذ %d يومًا</item>
         <item quantity="other">منذ %d يوم</item>
     </plurals>
+    <string name="watch_again">المشاهدة مرة أخرى</string>
 </resources>

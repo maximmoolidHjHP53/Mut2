@@ -1,12 +1,19 @@
 package com.mut2.feature.feed.ui.components
 
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
 import android.net.Uri
-import android.widget.VideoView
+import android.view.Surface
+import android.view.TextureView
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -70,6 +77,7 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 
 private val CardBackground = Color(0xFF000000)
+private val MediaPlaceholder = Color(0xFF121216)
 private val AvatarBorder = Color(0xFF262626)
 private val TimestampColor = Color(0xFFA8A8A8)
 private val LikedColor = Color(0xFFFF3040)
@@ -147,7 +155,7 @@ private fun PostHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(50.dp)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -202,31 +210,28 @@ private fun PostMedia(
     muted: Boolean,
     onMuteToggle: () -> Unit,
 ) {
-    val mediaBrush = remember(post.mediaStart, post.mediaEnd) {
-        Brush.linearGradient(listOf(post.mediaStart, post.mediaEnd))
-    }
-
+    // Compact 16:9 edge-to-edge frame matching Instagram feed card proportions
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(if (post.isPortrait) 4f / 5f else 16f / 9f)
-            .background(mediaBrush),
+            .aspectRatio(16f / 9f)
+            .background(MediaPlaceholder),
     ) {
         val context = LocalContext.current
         val url = post.mediaUrl
 
         if (url != null && post.isVideo) {
-            FeedVideoPlayer(
+            InstagramFeedVideoSurface(
                 videoUrl = url,
                 muted = muted,
                 onToggleMute = onMuteToggle,
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (url != null) {
-            val mediaRequest = remember(url, post.isPortrait) {
+            val mediaRequest = remember(url) {
                 ImageRequest.Builder(context)
                     .data(url)
-                    .size(720, if (post.isPortrait) 900 else 405)
+                    .size(720, 405)
                     .allowHardware(true)
                     .crossfade(false)
                     .build()
@@ -277,48 +282,161 @@ private fun PostMedia(
 }
 
 @Composable
-private fun FeedVideoPlayer(
+private fun InstagramFeedVideoSurface(
     videoUrl: String,
     muted: Boolean,
     onToggleMute: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
-    var mediaPlayerRef by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var finished by remember(videoUrl) { mutableStateOf(false) }
 
-    DisposableEffect(muted, mediaPlayerRef) {
+    DisposableEffect(muted, player) {
         val vol = if (muted) 0f else 1f
-        runCatching { mediaPlayerRef?.setVolume(vol, vol) }
+        runCatching { player?.setVolume(vol, vol) }
         onDispose {}
     }
 
     DisposableEffect(videoUrl) {
         onDispose {
-            runCatching { videoViewRef?.stopPlayback() }
-            videoViewRef = null
-            mediaPlayerRef = null
+            runCatching {
+                player?.stop()
+                player?.release()
+            }
+            player = null
         }
     }
 
-    key(videoUrl) {
-        AndroidView(
-            factory = { ctx ->
-                VideoView(ctx).apply {
-                    videoViewRef = this
-                    setVideoURI(Uri.parse(videoUrl))
-                    setOnPreparedListener { mp ->
-                        mediaPlayerRef = mp
-                        mp.isLooping = true
-                        val vol = if (muted) 0f else 1f
-                        mp.setVolume(vol, vol)
-                        start()
+    Box(modifier = modifier) {
+        key(videoUrl) {
+            AndroidView(
+                factory = { ctx ->
+                    TextureView(ctx).apply {
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                                val mp = MediaPlayer()
+                                player = mp
+                                runCatching {
+                                    mp.setDataSource(ctx, Uri.parse(videoUrl))
+                                    mp.setSurface(Surface(st))
+                                    mp.isLooping = false
+                                    mp.setOnVideoSizeChangedListener { _, videoW, videoH ->
+                                        applyCenterCropMatrix(this@apply, w, h, videoW, videoH)
+                                    }
+                                    mp.setOnPreparedListener { readyPlayer ->
+                                        val vol = if (muted) 0f else 1f
+                                        readyPlayer.setVolume(vol, vol)
+                                        finished = false
+                                        readyPlayer.start()
+                                    }
+                                    mp.setOnCompletionListener {
+                                        finished = true
+                                    }
+                                    mp.prepareAsync()
+                                }
+                            }
+
+                            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+                                val mp = player ?: return
+                                if (mp.videoWidth > 0 && mp.videoHeight > 0) {
+                                    applyCenterCropMatrix(this@apply, w, h, mp.videoWidth, mp.videoHeight)
+                                }
+                            }
+
+                            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                                runCatching {
+                                    player?.stop()
+                                    player?.release()
+                                }
+                                player = null
+                                return true
+                            }
+
+                            override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                        }
+                        setOnClickListener {
+                            if (finished) {
+                                finished = false
+                                runCatching {
+                                    player?.seekTo(0)
+                                    player?.start()
+                                }
+                            } else {
+                                onToggleMute()
+                            }
+                        }
                     }
-                    setOnClickListener { onToggleMute() }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Smooth fade-in end-of-video overlay with ONLY "Watch again" (no "Watch more reels")
+        AnimatedVisibility(
+            visible = finished,
+            enter = fadeIn(animationSpec = tween(durationMillis = 280)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 200)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x99000000))
+                    .clickable {
+                        finished = false
+                        runCatching {
+                            player?.seekTo(0)
+                            player?.start()
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(CoreR.drawable.ic_mut2_repost),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.watch_again),
+                        color = Color.White,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
-            },
-            modifier = modifier,
-        )
+            }
+        }
     }
+}
+
+private fun applyCenterCropMatrix(
+    textureView: TextureView,
+    viewWidth: Int,
+    viewHeight: Int,
+    videoWidth: Int,
+    videoHeight: Int,
+) {
+    if (viewWidth <= 0 || viewHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return
+    val viewRatio = viewWidth.toFloat() / viewHeight.toFloat()
+    val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
+    var scaleX = 1f
+    var scaleY = 1f
+    if (videoRatio > viewRatio) {
+        scaleX = videoRatio / viewRatio
+    } else {
+        scaleY = viewRatio / videoRatio
+    }
+    val matrix = Matrix().apply {
+        setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
+    }
+    textureView.setTransform(matrix)
 }
 
 @Composable
@@ -344,7 +462,7 @@ private fun PostActionBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(42.dp)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -436,7 +554,7 @@ private fun PostCaption(post: FeedPostUiModel) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
     ) {
         Text(
             text = captionText,
@@ -444,7 +562,7 @@ private fun PostCaption(post: FeedPostUiModel) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = relativeTime(post.ageMinutes),
             style = Mut2TextStyles.Timestamp.copy(color = TimestampColor),

@@ -14,4 +14,5 @@
         <item quantity="one">%d day ago</item>
         <item quantity="other">%d days ago</item>
     </plurals>
+    <string name="watch_again">Watch again</string>
 </resources>

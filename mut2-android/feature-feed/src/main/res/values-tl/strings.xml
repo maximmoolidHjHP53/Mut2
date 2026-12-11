@@ -11,4 +11,5 @@
     <plurals name="time_days_ago">
         <item quantity="other">%d araw ang nakalipas</item>
     </plurals>
+    <string name="watch_again">Panoorin muli</string>
 </resources>

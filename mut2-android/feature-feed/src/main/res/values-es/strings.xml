@@ -14,4 +14,5 @@
         <item quantity="one">hace %d día</item>
         <item quantity="other">hace %d días</item>
     </plurals>
+    <string name="watch_again">Ver de nuevo</string>
 </resources>
