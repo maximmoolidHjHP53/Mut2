@@ -56,6 +56,12 @@ private data class UserPostGridRow(
 )
 
 @Serializable
+private data class FollowEdgeCountRow(
+    @SerialName("follower_id") val followerId: String,
+    @SerialName("following_id") val followingId: String,
+)
+
+@Serializable
 private data class HighlightRow(
     val id: String,
     val title: String? = null,
@@ -136,16 +142,23 @@ class ProfileViewModel @Inject constructor(
                 runCatching {
                     supabase.from("posts").select(Columns.list("id", "image_url", "media_type")) {
                         filter { eq("user_id", targetUserId) }
-                        order("created_at", Order.DESCENDING)
                     }.decodeList<UserPostGridRow>()
-                }.getOrElse {
-                    runCatching {
-                        supabase.from("posts").select(Columns.list("id", "image_url", "media_type")) {
-                            filter { eq("user_id", targetUserId) }
-                        }.decodeList<UserPostGridRow>()
-                    }.getOrDefault(emptyList())
-                }
+                }.getOrDefault(emptyList())
             }
+            val pubEdges = withContext(Dispatchers.IO) {
+                runCatching {
+                    supabase.from("followers").select(Columns.list("follower_id", "following_id")) {
+                        filter {
+                            or {
+                                eq("follower_id", targetUserId)
+                                eq("following_id", targetUserId)
+                            }
+                        }
+                    }.decodeList<FollowEdgeCountRow>()
+                }.getOrDefault(emptyList())
+            }
+            val pubFollowers = pubEdges.count { it.followingId == targetUserId }
+            val pubFollowing = pubEdges.count { it.followerId == targetUserId }
             val mappedPosts = userPosts.map { row ->
                 ProfileGridPostUi(row.id, MediaUrls.publicUrl(row.imageUrl, "posts"), row.mediaType == "video")
             }
@@ -161,8 +174,8 @@ class ProfileViewModel @Inject constructor(
                 backgroundUrl = MediaUrls.publicUrl(profile?.backgroundUrl, "posts"),
                 backgroundType = profile?.backgroundType,
                 postsCount = maxOf(profile?.postsCount ?: 0, mappedPosts.size),
-                followersCount = profile?.followersCount ?: 0,
-                followingCount = profile?.followingCount ?: 0,
+                followersCount = maxOf(pubFollowers, profile?.followersCount ?: 0),
+                followingCount = maxOf(pubFollowing, profile?.followingCount ?: 0),
                 posts = mappedPosts,
             )
         }
@@ -225,16 +238,24 @@ class ProfileViewModel @Inject constructor(
                     runCatching {
                         supabase.from("posts").select(Columns.list("id", "image_url", "media_type")) {
                             filter { eq("user_id", uid) }
-                            order("created_at", Order.DESCENDING)
                         }.decodeList<UserPostGridRow>()
-                    }.getOrElse {
-                        runCatching {
-                            supabase.from("posts").select(Columns.list("id", "image_url", "media_type")) {
-                                filter { eq("user_id", uid) }
-                            }.decodeList<UserPostGridRow>()
-                        }.getOrDefault(emptyList())
-                    }
+                    }.getOrDefault(emptyList())
                 }
+
+                val followEdges = withContext(Dispatchers.IO) {
+                    runCatching {
+                        supabase.from("followers").select(Columns.list("follower_id", "following_id")) {
+                            filter {
+                                or {
+                                    eq("follower_id", uid)
+                                    eq("following_id", uid)
+                                }
+                            }
+                        }.decodeList<FollowEdgeCountRow>()
+                    }.getOrDefault(emptyList())
+                }
+                val liveFollowers = followEdges.count { it.followingId == uid }
+                val liveFollowing = followEdges.count { it.followerId == uid }
 
                 val userHighlights = withContext(Dispatchers.IO) {
                     runCatching {
@@ -271,9 +292,9 @@ class ProfileViewModel @Inject constructor(
                         avatarUrl = resolvedAvatarUrl,
                         backgroundUrl = resolvedBgUrl,
                         backgroundType = resolvedBgType,
-                        postsCount = userPosts.size,
-                        followersCount = profile?.followersCount ?: 0,
-                        followingCount = profile?.followingCount ?: 0,
+                        postsCount = maxOf(userPosts.size, profile?.postsCount ?: 0),
+                        followersCount = maxOf(liveFollowers, profile?.followersCount ?: 0),
+                        followingCount = maxOf(liveFollowing, profile?.followingCount ?: 0),
                         highlights = userHighlights.map { h ->
                             ProfileHighlightUi(h.id, h.title?.takeIf { t -> t.isNotBlank() } ?: "Highlight", null)
                         },

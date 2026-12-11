@@ -598,6 +598,220 @@ fun InstagramStoryViewerScreen(
                 }
             }
         }
+
+        // Bottom Instagram Story Bar (always visible unless long-press paused)
+        if (!isPaused) {
+            if (currentGroup.isSelf) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xBB000000))))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0x77000000))
+                            .clickable {
+                                viewersSheetOpen = true
+                                onOpenViewers(currentSlide.id)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(text = "👁", fontSize = 15.sp)
+                        Text(
+                            text = if (viewersList.isNotEmpty()) "${viewersList.size} Viewers" else "Activity",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            } else {
+                val isLiked = currentSlide.id in likedStoryIds
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .imePadding()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xBB000000))))
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(22.dp))
+                            .background(Color(0x55000000))
+                            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (replyDraft.isEmpty()) {
+                                Text(
+                                    text = "Send message",
+                                    color = Color(0xFFE5E5EA),
+                                    fontSize = 14.sp,
+                                )
+                            }
+                            BasicTextField(
+                                value = replyDraft,
+                                onValueChange = { replyDraft = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                                cursorBrush = SolidColor(Color.White),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (replyDraft.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0095F6))
+                                    .clickable {
+                                        val msg = replyDraft.trim()
+                                        if (msg.isNotEmpty()) {
+                                            onSendStoryReply(currentSlide.id, currentGroup.userId, msg)
+                                            replyDraft = ""
+                                            Toast.makeText(context, "Reply sent", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(CoreR.drawable.ic_send),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Icon(
+                        painter = painterResource(
+                            if (isLiked) CoreR.drawable.ic_mut2_heart_filled else CoreR.drawable.ic_mut2_heart_outline
+                        ),
+                        contentDescription = null,
+                        tint = if (isLiked) Color(0xFFFF3040) else Color.White,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clickable { onToggleStoryLike(currentSlide.id, !isLiked) },
+                    )
+                }
+            }
+        }
+
+        if (viewersSheetOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { viewersSheetOpen = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = Color(0xFF1C1C1E),
+                contentColor = Color.White,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 260.dp, max = 460.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = "👁", fontSize = 16.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Viewers (${viewersList.size})",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(thickness = 0.5.dp, color = Color(0xFF2C2C2E))
+                    Spacer(Modifier.height(8.dp))
+
+                    when {
+                        viewersLoading -> {
+                            Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+                            }
+                        }
+                        viewersList.isEmpty() -> {
+                            Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                                Text(text = "No viewers yet", color = Color(0xFFA8A8A8), fontSize = 14.sp)
+                            }
+                        }
+                        else -> {
+                            viewersList.forEach { viewer ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF2C2C2E)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        val av = viewer.avatarUrl
+                                        if (!av.isNullOrBlank()) {
+                                            val model: Any = if (av.startsWith("/")) File(av) else av
+                                            AsyncImage(
+                                                model = model,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            Text(
+                                                text = viewer.username.firstOrNull()?.uppercaseChar()?.toString() ?: "U",
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "@${viewer.username}",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        if (!viewer.replyText.isNullOrBlank()) {
+                                            Text(
+                                                text = "Replied: "${viewer.replyText}"",
+                                                color = Color(0xFFD1D1D6),
+                                                fontSize = 12.5.sp,
+                                            )
+                                        }
+                                    }
+                                    if (viewer.liked) {
+                                        Icon(
+                                            painter = painterResource(CoreR.drawable.ic_mut2_heart_filled),
+                                            contentDescription = null,
+                                            tint = Color(0xFFFF3040),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
