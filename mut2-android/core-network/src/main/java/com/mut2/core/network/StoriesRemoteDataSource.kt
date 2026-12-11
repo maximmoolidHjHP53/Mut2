@@ -1,6 +1,7 @@
 package com.mut2.core.network
 
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.SerialName
@@ -25,6 +26,8 @@ data class StoryProfileDto(
 class StoriesRemoteDataSource @Inject constructor(
     private val supabase: SupabaseClient,
 ) {
+    fun currentUserId(): String? = supabase.auth.currentUserOrNull()?.id
+
     /** Stories that have not expired yet, newest first. */
     suspend fun activeStories(): List<ActiveStoryDto> {
         val now = Instant.now().toString()

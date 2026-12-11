@@ -17,8 +17,6 @@ import com.mut2.core.ui.model.Mut2StoryUi
 import com.mut2.feature.feed.model.CommentUiModel
 import com.mut2.feature.feed.model.FeedPostUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -37,7 +35,6 @@ class FeedViewModel @Inject constructor(
     private val interactions: PostInteractionRepository,
     private val storiesSource: StoriesRemoteDataSource,
     private val commentsSource: CommentsRemoteDataSource,
-    private val supabase: SupabaseClient,
 ) : ViewModel() {
 
     val posts: Flow<PagingData<FeedPostUiModel>> = feedRepository.feedPages()
@@ -59,7 +56,7 @@ class FeedViewModel @Inject constructor(
 
     fun refreshStories() {
         viewModelScope.launch {
-            val currentUid = supabase.auth.currentUserOrNull()?.id
+            val currentUid = storiesSource.currentUserId()
             val selfItem = Mut2StoryUi(
                 id = currentUid ?: "self_story",
                 username = "Your story",
