@@ -32,6 +32,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":core-java-sys"))
     implementation(platform("io.github.jan-tennert.supabase:bom:3.0.2"))
     implementation("io.github.jan-tennert.supabase:auth-kt")
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
