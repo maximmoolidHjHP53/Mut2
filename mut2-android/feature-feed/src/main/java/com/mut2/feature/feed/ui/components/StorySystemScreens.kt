@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -828,12 +831,28 @@ private fun StoryVideoSurface(
     modifier: Modifier = Modifier,
 ) {
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var appActive by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                appActive = false
+                runCatching { if (player?.isPlaying == true) player?.pause() }
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                appActive = true
+                if (!paused) runCatching { player?.start() }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    val effectivePaused = paused || !appActive
 
-    LaunchedEffect(paused, player) {
+    LaunchedEffect(effectivePaused, player) {
         val mp = player ?: return@LaunchedEffect
         runCatching {
-            if (paused && mp.isPlaying) mp.pause()
-            else if (!paused && !mp.isPlaying) mp.start()
+            if (effectivePaused && mp.isPlaying) mp.pause()
+            else if (!effectivePaused && !mp.isPlaying) mp.start()
         }
     }
 

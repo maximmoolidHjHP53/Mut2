@@ -13,6 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
@@ -68,6 +71,19 @@ fun HomeFeedScreen(
 ) {
     var activeCommentPostId by remember { mutableStateOf<String?>(null) }
     var feedVideosMuted by remember { mutableStateOf(true) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isAppForeground by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                isAppForeground = false
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                isAppForeground = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     // Track single centered visible video post so at most 1 video plays at any moment
     val activeVideoPostId by remember(listState, posts.itemCount) {
@@ -253,7 +269,7 @@ fun HomeFeedScreen(
                                 onAuthorClick = {
                                     if (post.authorId.isNotBlank()) onOpenUserProfile(post.authorId)
                                 },
-                                isPlaying = post.isVideo && (post.id == activeVideoPostId) && viewingStoryGroupIdx == null && editingStoryMedia == null,
+                                isPlaying = isAppForeground && post.isVideo && (post.id == activeVideoPostId) && viewingStoryGroupIdx == null && editingStoryMedia == null,
                                 globalMuted = feedVideosMuted,
                                 onGlobalMuteChange = { feedVideosMuted = it },
                                 onCommentClick = {

@@ -1,6 +1,16 @@
 package com.mut2.app.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -158,6 +168,48 @@ fun Mut2App(
         }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var backgroundedAtMs by remember { mutableLongStateOf(0L) }
+    var resumeRefreshing by remember { mutableStateOf(false) }
+    val resumeAlpha by animateFloatAsState(
+        targetValue = if (resumeRefreshing) 0.92f else 1f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "resumeAlpha",
+    )
+    val resumeScale by animateFloatAsState(
+        targetValue = if (resumeRefreshing) 0.988f else 1f,
+        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        label = "resumeScale",
+    )
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    backgroundedAtMs = System.currentTimeMillis()
+                }
+                Lifecycle.Event.ON_START -> {
+                    val awayMs = if (backgroundedAtMs > 0L) System.currentTimeMillis() - backgroundedAtMs else 0L
+                    if (awayMs >= 15_000L) {
+                        resumeRefreshing = true
+                        profileViewModel.refresh()
+                        feedViewModel.triggerFeedRefresh()
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(resumeRefreshing) {
+        if (resumeRefreshing) {
+            delay(550L)
+            resumeRefreshing = false
+        }
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -169,10 +221,19 @@ fun Mut2App(
             )
         },
     ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .padding(innerPadding)
+                .graphicsLayer {
+                    alpha = resumeAlpha
+                    scaleX = resumeScale
+                    scaleY = resumeScale
+                },
+        ) {
         NavHost(
             navController = navController,
             startDestination = Mut2Destination.Home.route,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             composable(Mut2Destination.Home.route) {
                 HomeScreen(
@@ -236,6 +297,19 @@ fun Mut2App(
                         TabShell(destination)
                     }
                 }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = resumeRefreshing,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(300)),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            androidx.compose.material3.LinearProgressIndicator(
+                color = Color(0xFF0095F6),
+                trackColor = Color.Transparent,
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+            )
+        }
         }
     }
 }
