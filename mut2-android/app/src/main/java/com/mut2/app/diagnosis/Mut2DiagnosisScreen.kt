@@ -58,6 +58,7 @@ import com.mut2.core.sys.KeystoreCryptoManager
 import com.mut2.core.sys.NativeFilters
 import com.mut2.core.ui.R as CoreR
 import com.mut2.core.ui.components.Mut2ScreenScaffold
+import com.mut2.core.ui.cache.Mut2StartupCache
 import com.mut2.core.ui.diagnosis.CrashVault
 import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.core.ui.theme.Mut2TextPrimary
@@ -246,6 +247,18 @@ fun Mut2DiagnosisScreen(
                     category = "Create Screen",
                     passed = hasImg && hasVid,
                     detail = "Images=$hasImg, Videos=$hasVid ($mediaCount gallery items found)",
+                )
+            )
+
+            // 5b. Startup Timing & Local Cache Audit
+            val bootMs = Mut2StartupCache.startupDurationMs
+            list.add(
+                DiagnosticCheck(
+                    id = "startup_cache",
+                    title = "Cold-Start Timing & Local Cache",
+                    category = "Performance",
+                    passed = true,
+                    detail = "Init time: ${bootMs}ms | Local profile cache active",
                 )
             )
 

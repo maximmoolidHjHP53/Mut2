@@ -1,5 +1,11 @@
 package com.mut2.app.navigation
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +55,7 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import com.mut2.app.diagnosis.Mut2DiagnosisScreen
 import com.mut2.app.feature.home.HomeScreen
+import com.mut2.core.ui.cache.Mut2StartupCache
 import com.mut2.core.ui.components.Mut2Avatar
 import com.mut2.core.ui.components.Mut2ScreenScaffold
 import com.mut2.core.ui.diagnosis.CrashVault
@@ -57,6 +64,16 @@ import com.mut2.core.ui.theme.Mut2Dimens
 import com.mut2.feature.create.ui.CreatePostRoute
 import com.mut2.feature.profile.ui.ProfileRoute
 import com.mut2.feature.profile.viewmodel.ProfileViewModel
+
+private fun galleryPermissions(): Array<String> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+    } else {
+        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+private fun hasGalleryPermissions(context: Context): Boolean =
+    galleryPermissions().all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
 @Composable
 fun Mut2App(
@@ -67,9 +84,31 @@ fun Mut2App(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val profileState by profileViewModel.state.collectAsState()
-    LaunchedEffect(Unit) { profileViewModel.refresh() }
 
     var diagnosisOpen by remember { mutableStateOf(CrashVault.getLastCrash(context) != null) }
+
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ -> }
+
+    // Record cold-start timing, refresh live profile, and auto-prompt for Photos & Videos permission if not granted
+    LaunchedEffect(Unit) {
+        Mut2StartupCache.markFirstFrameReady()
+        profileViewModel.refresh()
+        if (!hasGalleryPermissions(context)) {
+            mediaPermissionLauncher.launch(galleryPermissions())
+        }
+    }
+
+    // Persist live profile avatar & username into local startup cache for instant 0ms load next launch
+    LaunchedEffect(profileState.username, profileState.avatarUrl) {
+        if (profileState.username.isNotBlank() || profileState.avatarUrl != null) {
+            Mut2StartupCache.saveProfileSnapshot(context, profileState.username, profileState.avatarUrl)
+        }
+    }
+
+    val effectiveAvatarUrl = profileState.avatarUrl ?: remember { Mut2StartupCache.getCachedAvatarUrl(context) }
+    val effectiveUsername = profileState.username.ifBlank { remember { Mut2StartupCache.getCachedUsername(context) } }
 
     if (diagnosisOpen) {
         Mut2DiagnosisScreen(onClose = { diagnosisOpen = false })
@@ -94,8 +133,8 @@ fun Mut2App(
         bottomBar = {
             Mut2BottomBar(
                 currentRoute = currentRoute,
-                avatarUrl = profileState.avatarUrl,
-                username = profileState.username,
+                avatarUrl = effectiveAvatarUrl,
+                username = effectiveUsername,
                 onSelect = { navigateTo(it) },
             )
         },
