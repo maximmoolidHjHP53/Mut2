@@ -64,6 +64,7 @@ import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.core.ui.theme.Mut2Dimens
 import com.mut2.feature.create.ui.CreatePostRoute
 import com.mut2.feature.profile.ui.ProfileRoute
+import com.mut2.feature.feed.viewmodel.FeedViewModel
 import com.mut2.feature.profile.viewmodel.ProfileViewModel
 
 private fun galleryPermissions(): Array<String> =
@@ -79,6 +80,7 @@ private fun hasGalleryPermissions(context: Context): Boolean =
 @Composable
 fun Mut2App(
     profileViewModel: ProfileViewModel = hiltViewModel(),
+    feedViewModel: FeedViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
@@ -164,6 +166,7 @@ fun Mut2App(
                     onClose = { navController.popBackStack() },
                     onPostPublished = {
                         profileViewModel.refresh()
+                        feedViewModel.triggerFeedRefresh()
                         navigateTo(Mut2Destination.Home)
                     },
                 )

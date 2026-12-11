@@ -156,7 +156,13 @@ class ProfileViewModel @Inject constructor(
                             filter { eq("user_id", uid) }
                             order("created_at", Order.DESCENDING)
                         }.decodeList<UserPostGridRow>()
-                    }.getOrDefault(emptyList())
+                    }.getOrElse {
+                        runCatching {
+                            supabase.from("posts").select(Columns.list("id", "image_url", "media_type")) {
+                                filter { eq("user_id", uid) }
+                            }.decodeList<UserPostGridRow>()
+                        }.getOrDefault(emptyList())
+                    }
                 }
 
                 val userHighlights = withContext(Dispatchers.IO) {

@@ -1,6 +1,8 @@
 package com.mut2.feature.feed.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -19,6 +21,14 @@ fun HomeFeedRoute(
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val posts = viewModel.posts.collectAsLazyPagingItems()
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(Unit) {
+        viewModel.feedRefreshEvents.collect {
+            posts.refresh()
+            runCatching { listState.animateScrollToItem(0) }
+        }
+    }
     val stories by viewModel.stories.collectAsState()
     val storyGroups by viewModel.storyGroups.collectAsState()
     val storyPublishing by viewModel.storyPublishing.collectAsState()
@@ -26,6 +36,7 @@ fun HomeFeedRoute(
     val commentsLoading by viewModel.commentsLoading.collectAsState()
 
     HomeFeedScreen(
+        listState = listState,
         stories = stories,
         storyGroups = storyGroups,
         storyPublishing = storyPublishing,

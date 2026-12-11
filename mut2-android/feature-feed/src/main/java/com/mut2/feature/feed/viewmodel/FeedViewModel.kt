@@ -26,6 +26,12 @@ import com.mut2.feature.feed.ui.components.PickedStoryMedia
 import com.mut2.feature.feed.ui.components.StoryAuthorGroupUi
 import com.mut2.feature.feed.ui.components.StorySlideUi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,8 +53,17 @@ class FeedViewModel @Inject constructor(
     private val interactions: PostInteractionRepository,
     private val storiesSource: StoriesRemoteDataSource,
     private val commentsSource: CommentsRemoteDataSource,
+    private val supabase: SupabaseClient,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+
+    private val _feedRefreshEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val feedRefreshEvents = _feedRefreshEvents.asSharedFlow()
+
+    fun triggerFeedRefresh() {
+        _feedRefreshEvents.tryEmit(Unit)
+        refreshStories()
+    }
 
     val posts: Flow<PagingData<FeedPostUiModel>> = feedRepository.feedPages()
         .map { pages -> pages.map { it.toFeedPostUiModel() } }
@@ -75,6 +90,28 @@ class FeedViewModel @Inject constructor(
             applyStoriesState(cached, emptyMap())
         }
         refreshStories()
+
+        // Subscribe to Supabase Realtime changes on public.posts & public.stories
+        viewModelScope.launch {
+            runCatching {
+                val ch = supabase.channel("mut2-home-realtime")
+                launch {
+                    ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        table = "posts"
+                    }.collect {
+                        _feedRefreshEvents.tryEmit(Unit)
+                    }
+                }
+                launch {
+                    ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        table = "stories"
+                    }.collect {
+                        refreshStories()
+                    }
+                }
+                ch.subscribe()
+            }
+        }
     }
 
     private fun applyStoriesState(

@@ -1,7 +1,11 @@
 package com.mut2.feature.feed.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -34,6 +38,7 @@ import java.io.File
 @Composable
 fun HomeFeedScreen(
     stories: List<Mut2StoryUi>,
+    listState: LazyListState = rememberLazyListState(),
     storyGroups: List<StoryAuthorGroupUi>,
     storyPublishing: Boolean,
     posts: LazyPagingItems<FeedPostUiModel>,
@@ -74,8 +79,18 @@ fun HomeFeedScreen(
     }
 
     viewingStoryGroupIdx?.let { startIdx ->
+        val resolvedGroups = remember(storyGroups, selfUsername, selfAvatarUrl) {
+            storyGroups.map { g ->
+                if (g.isSelf) {
+                    g.copy(
+                        username = selfUsername.ifBlank { g.username },
+                        avatarUrl = selfAvatarUrl?.takeIf { it.isNotBlank() } ?: g.avatarUrl,
+                    )
+                } else g
+            }
+        }
         InstagramStoryViewerScreen(
-            groups = storyGroups,
+            groups = resolvedGroups,
             initialAuthorIndex = startIdx,
             onAddMoreStory = {
                 viewingStoryGroupIdx = null
@@ -97,7 +112,7 @@ fun HomeFeedScreen(
                 onCreateClick = onCreateClick,
                 onNotificationsClick = onNotificationsClick,
             )
-            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
                 item(key = "stories", contentType = "stories") {
                     val context = LocalContext.current
                     val avatarModel: Any? = selfAvatarUrl?.takeIf { it.isNotBlank() }?.let { path ->
@@ -172,6 +187,13 @@ fun HomeFeedScreen(
                                 rawPost
                             }
                             Mut2PostCard(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    placementSpec = spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                ),
                                 post = post,
                                 onCommentClick = {
                                     activeCommentPostId = post.id

@@ -515,18 +515,35 @@ fun InstagramStoryViewerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val av = currentGroup.avatarUrl
-                    if (!av.isNullOrBlank()) {
-                        val avModel: Any = if (av.startsWith("/")) File(av) else av
-                        AsyncImage(
-                            model = avModel,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(32.dp).clip(CircleShape),
-                        )
-                        Spacer(Modifier.width(8.dp))
+                    val displayHandle = if (currentGroup.username.startsWith("@")) currentGroup.username else "@${currentGroup.username}"
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF262629))
+                            .border(1.dp, Color(0x55FFFFFF), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!av.isNullOrBlank()) {
+                            val avModel: Any = if (av.startsWith("/")) File(av) else av
+                            AsyncImage(
+                                model = avModel,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Text(
+                                text = currentGroup.username.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "M",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = currentGroup.username,
+                        text = displayHandle,
                         color = Color.White,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
