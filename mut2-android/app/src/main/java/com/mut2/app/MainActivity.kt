@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.mut2.app.navigation.Mut2App
+import com.mut2.app.update.Mut2InAppUpdateChecker
 import com.mut2.core.ui.theme.Mut2Theme
 import com.mut2.feature.auth.ui.AuthRoot
 import dagger.hilt.android.AndroidEntryPoint
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
                     // and only signed-in users with a completed profile reach the app.
                     AuthRoot {
                         Mut2App()
+                        Mut2InAppUpdateChecker()
                     }
                 }
             }

@@ -83,10 +83,20 @@ jobs:
           name: mut2-release-apk
           path: mut2-android/app/build/outputs/apk/release/*.apk
 
-      - name: Prepare direct APK file
+      - name: Prepare direct APK and version.json
         run: |
           APK_FILE=$(ls mut2-android/app/build/outputs/apk/release/*.apk | head -n 1)
           cp "$APK_FILE" mut2-release.apk
+          VCODE=$(grep -E "versionCode\s*=" mut2-android/app/build.gradle.kts | head -n 1 | tr -dc '0-9')
+          VNAME=$(grep -E "versionName\s*=" mut2-android/app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          cat <<JSON > version.json
+          {
+            "versionCode": ${VCODE:-2},
+            "versionName": "${VNAME:-0.2.0}",
+            "apkUrl": "https://github.com{{ github.repository }}/releases/download/latest/mut2-release.apk",
+            "notes": "Latest Mut2 update with performance improvements and fixes."
+          }
+          JSON
 
       - name: Publish direct APK to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -94,6 +104,8 @@ jobs:
           tag_name: latest
           name: Mut2 Latest Release
           body: Direct signed release APK build from commit ${{ github.sha }}
-          files: mut2-release.apk
+          files: |
+            mut2-release.apk
+            version.json
           prerelease: false
           make_latest: true
