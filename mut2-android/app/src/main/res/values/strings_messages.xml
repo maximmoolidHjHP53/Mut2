@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messages_title">Messages</string>
+    <string name="msg_tab_primary">Primary</string>
+    <string name="msg_tab_general">General</string>
+    <string name="msg_tab_requests">Requests</string>
+    <string name="your_note">Your note</string>
+    <string name="no_conversations">No conversations yet</string>
+    <string name="action_accept">Accept</string>
+    <string name="action_pin">Pin</string>
+    <string name="action_unpin">Unpin</string>
+    <string name="action_mute">Mute</string>
+    <string name="action_unmute">Unmute</string>
+    <string name="action_unread">Mark as unread</string>
+    <string name="action_delete">Delete</string>
+    <string name="note_title">Add a note</string>
+    <string name="note_placeholder">Note...</string>
+    <string name="location_rationale">Your location is used only to suggest nearby barangays.</string>
+    <string name="add_location">+ Add location</string>
+    <string name="location_denied">Location permission denied.</string>
+    <string name="location_unavailable">Could not get your location. Try again.</string>
+    <string name="nearby_places">Nearby barangays</string>
+    <string name="note_visible">Visible to your followers for 24 hours.</string>
+    <string name="share">Share</string>
+    <string name="message_placeholder">Message...</string>
+    <string name="send">Send</string>
+    <string name="followers_following">%1$d followers · %2$d following</string>
+    <string name="gif_search_hint">Search GIPHY</string>
+    <string name="gif_error">Could not load GIFs.</string>
+    <string name="retry">Retry</string>
+    <string name="no_gifs">No GIFs found</string>
+</resources>

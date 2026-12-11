@@ -1,5 +1,14 @@
 package com.mut2.app.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideIntoContainer
+import androidx.compose.animation.slideOutOfContainer
+import com.mut2.app.messages.ui.ConversationScreen
+import com.mut2.app.messages.ui.MessagesScreen
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -153,7 +162,7 @@ fun Mut2App(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            Mut2BottomBar(
+            if (currentRoute?.startsWith("chat/") != true) Mut2BottomBar(
                 currentRoute = currentRoute,
                 avatarUrl = effectiveAvatarUrl,
                 username = effectiveUsername,
@@ -198,8 +207,29 @@ fun Mut2App(
                     },
                 )
             }
+            composable(
+                Mut2Destination.Messages.route,
+                enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(280)) + fadeIn(tween(280)) },
+                exitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(280)) + fadeOut(tween(280)) },
+                popEnterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(280)) + fadeIn(tween(280)) },
+                popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(280)) + fadeOut(tween(280)) },
+            ) {
+                MessagesScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpen = { peerId -> navController.navigate("chat/$peerId") },
+                )
+            }
+            composable(
+                "chat/{peerId}",
+                enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(280)) + fadeIn(tween(280)) },
+                exitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(280)) + fadeOut(tween(280)) },
+                popEnterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(280)) + fadeIn(tween(280)) },
+                popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(280)) + fadeOut(tween(280)) },
+            ) {
+                ConversationScreen(onBack = { navController.popBackStack() })
+            }
             Mut2Destination.tabs
-                .filter { it != Mut2Destination.Home && it != Mut2Destination.Profile }
+                .filter { it != Mut2Destination.Home && it != Mut2Destination.Profile && it != Mut2Destination.Messages }
                 .forEach { destination ->
                     composable(destination.route) {
                         TabShell(destination)

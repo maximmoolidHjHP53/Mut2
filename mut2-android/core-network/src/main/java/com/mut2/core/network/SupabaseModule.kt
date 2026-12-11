@@ -11,6 +11,7 @@ import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.storage.Storage
+import io.github.jan.supabase.realtime.Realtime
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.http.HttpHeaders
 import java.util.Locale
@@ -31,6 +32,7 @@ object SupabaseModule {
             install(Auth)
             install(Postgrest)
             install(Storage)
+            install(Realtime)
             install(Functions)
             httpConfig {
                 // Evaluated per request, so the Accept-Language header follows the in-app language.
