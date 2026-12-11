@@ -148,6 +148,7 @@ fun Mut2App(
                 HomeScreen(
                     onCreateClick = { navigateTo(Mut2Destination.Create) },
                     onNotificationsClick = { diagnosisOpen = true },
+                    selfUsername = effectiveUsername,
                     selfAvatarUrl = effectiveAvatarUrl,
                 )
             }

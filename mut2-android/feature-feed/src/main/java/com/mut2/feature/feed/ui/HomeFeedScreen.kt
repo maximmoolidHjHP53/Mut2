@@ -50,7 +50,8 @@ fun HomeFeedScreen(
     onNotificationsClick: () -> Unit,
     onLikeToggle: (String, Boolean) -> Unit,
     onOpenComments: (String) -> Unit,
-    onSubmitComment: (String, String, String) -> Unit,
+    onSubmitComment: (String, String, String, String?) -> Unit,
+    selfUsername: String = "",
     selfAvatarUrl: String? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -138,7 +139,10 @@ fun HomeFeedScreen(
         Mut2CommentsBottomSheet(
             comments = activeComments,
             loading = commentsLoading,
-            onSendComment = { text -> onSubmitComment(postId, text, justNowLabel) },
+            selfUsername = selfUsername,
+            selfAvatarUrl = selfAvatarUrl,
+            onSendComment = { text -> onSubmitComment(postId, text, justNowLabel, null) },
+            onSendGif = { gifUrl -> onSubmitComment(postId, "", justNowLabel, gifUrl) },
             onDismiss = { activeCommentPostId = null },
         )
     }

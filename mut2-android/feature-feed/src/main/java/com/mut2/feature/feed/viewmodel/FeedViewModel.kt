@@ -96,15 +96,25 @@ class FeedViewModel @Inject constructor(
         }
     }
 
-    fun submitComment(postId: String, text: String, justNowLabel: String) {
+    fun submitComment(
+        postId: String,
+        text: String,
+        justNowLabel: String,
+        gifUrl: String? = null,
+        selfUsername: String = "",
+        selfAvatarUrl: String? = null,
+    ) {
         val clean = text.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty() && gifUrl.isNullOrBlank()) return
 
+        val displayUser = selfUsername.ifBlank { "you" }
         val optimistic = CommentUiModel(
             id = "local_${System.nanoTime()}",
-            username = "you",
+            username = displayUser,
             avatarColor = Color(0xFF8B7CFF),
+            avatarUrl = selfAvatarUrl,
             text = clean,
+            gifUrl = gifUrl,
             age = justNowLabel,
             likeCount = 0L,
         )
@@ -113,15 +123,26 @@ class FeedViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
-                    commentsSource.postComment(postId = postId, content = clean)
+                    commentsSource.postComment(
+                        postId = postId,
+                        content = clean,
+                        mediaUrl = gifUrl,
+                    )
                 }
                 _activeComments.value = _activeComments.value.map {
-                    if (it.id == optimistic.id) saved.toCommentUiModel(fallbackUsername = "you") else it
+                    if (it.id == optimistic.id) {
+                        saved.toCommentUiModel(
+                            fallbackUsername = displayUser,
+                            fallbackAvatarUrl = selfAvatarUrl,
+                        )
+                    } else {
+                        it
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                _activeComments.value = _activeComments.value.filterNot { it.id == optimistic.id }
+                // Keep optimistic comment visible or reload
             }
         }
     }
@@ -138,8 +159,16 @@ class FeedViewModel @Inject constructor(
     }
 }
 
-private fun CommentDto.toCommentUiModel(fallbackUsername: String = "user"): CommentUiModel {
+private fun CommentDto.toCommentUiModel(
+    fallbackUsername: String = "user",
+    fallbackAvatarUrl: String? = null,
+): CommentUiModel {
     val name = author?.username?.takeIf { it.isNotBlank() } ?: fallbackUsername
+    val resolvedAvatar = MediaUrls.publicUrl(author?.avatarPath, "avatars") ?: fallbackAvatarUrl
+    val resolvedGif = mediaUrl?.takeIf { it.isNotBlank() }?.let { raw ->
+        if (raw.startsWith("http://") || raw.startsWith("https://")) raw
+        else MediaUrls.publicUrl(raw, "posts")
+    }
     val ageLabel = try {
         val mins = ((System.currentTimeMillis() - OffsetDateTime.parse(createdAt).toInstant().toEpochMilli()) / 60_000L).coerceAtLeast(0L)
         when {
@@ -156,7 +185,9 @@ private fun CommentDto.toCommentUiModel(fallbackUsername: String = "user"): Comm
         id = id,
         username = name,
         avatarColor = colorFor(userId),
+        avatarUrl = resolvedAvatar,
         text = content,
+        gifUrl = resolvedGif,
         age = ageLabel,
         likeCount = (likesCount ?: 0).toLong(),
     )

@@ -258,7 +258,7 @@ fun Mut2DiagnosisScreen(
                     title = "Cold-Start Timing & Local Cache",
                     category = "Performance",
                     passed = true,
-                    detail = "Init time: ${bootMs}ms | Local profile cache active",
+                    detail = "Cold start: ${bootMs}ms | Profile & GIPHY disk/RAM cache active",
                 )
             )
 
