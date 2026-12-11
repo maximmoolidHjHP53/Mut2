@@ -120,13 +120,13 @@ fun InstagramProfileScreen(
                     Box(modifier = Modifier.fillMaxWidth()) {
                         val bgModel: Any? = state.backgroundUrl?.let { if (it.startsWith("/")) File(it) else it }
                         if (bgModel != null) {
-                            Box(modifier = Modifier.fillMaxWidth().height(176.dp)) {
+                            Box(modifier = Modifier.fillMaxWidth().height(235.dp)) {
                                 if (state.backgroundType == "video") LoopingProfileBackgroundVideo(bgModel, Modifier.fillMaxSize())
                                 else AsyncImage(
                                     model = remember(bgModel) { ImageRequest.Builder(context).data(bgModel).size(900, 450).allowHardware(true).crossfade(false).build() },
                                     contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                                 )
-                                Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x55000000), Color(0xAA000000), Mut2Black))))
+                                Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33000000), Color(0x88000000), Mut2Black))))
                             }
                         }
 
