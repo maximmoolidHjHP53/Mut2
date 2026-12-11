@@ -202,6 +202,19 @@ fun Mut2DiagnosisScreen(
                 )
             )
 
+            // 3b. Rust Native Engine (libmut2_core.so)
+            val rustOk = RustCoreBridge.isRustEngineActive() &&
+                RustCoreBridge.dedupeIds(listOf("a", "b", "a")) == listOf("a", "b")
+            list.add(
+                DiagnosticCheck(
+                    id = "ndk_rust",
+                    title = "Rust Native Engine (libmut2_core.so)",
+                    category = "Multi-Language Native",
+                    passed = rustOk,
+                    detail = if (rustOk) "Rust JNI .so loaded & active" else "JVM fallback (.so not packaged)",
+                )
+            )
+
             // 4. Java Hardware Keystore Crypto
             val ksRes = runCatching {
                 val enc = KeystoreCryptoManager.encrypt("mut2_test".toByteArray())

@@ -43,7 +43,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val VERSION_MANIFEST_URL =
-    "https://github.com"
+    "https://github.commaximmoolidHjHP53/Mut2/releases/download/latest/version.json"
 
 data class AppUpdateInfo(
     val versionCode: Int,

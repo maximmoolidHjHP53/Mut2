@@ -13,7 +13,7 @@ val hasReleaseKeystore = releaseKeystore.exists()
 
 android {
     namespace = "com.mut2.app"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.mut2.app"
@@ -63,9 +63,7 @@ android {
     buildFeatures {
         compose = true
     }
-}
 
-dependencies {
     implementation("io.coil-kt.coil3:coil-gif:3.0.4")
     implementation(project(":core-network"))
     implementation(project(":core-database"))
@@ -95,10 +93,7 @@ dependencies {
     // Coil 3 for real post images and avatars. The OkHttp fetcher does the network calls.
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
-}
 
-
-dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
 }
 

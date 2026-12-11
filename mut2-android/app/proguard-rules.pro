@@ -24,3 +24,5 @@
 -dontwarn io.ktor.**
 -dontwarn kotlinx.atomicfu.**
 -dontwarn org.slf4j.**
+
+-keep class com.mut2.core.sys.** { *; }

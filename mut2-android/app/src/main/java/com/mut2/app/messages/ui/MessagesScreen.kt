@@ -76,8 +76,9 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun AvatarCircle(url: String?, size: Dp) {
+    val resolved = remember(url) { com.mut2.core.network.MediaUrls.publicUrl(url, "avatars") }
     AsyncImage(
-        model = url,
+        model = resolved,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = Modifier.size(size).clip(CircleShape).background(Color(0xFF262626)),
