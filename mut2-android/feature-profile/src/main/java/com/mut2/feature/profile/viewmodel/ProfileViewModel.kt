@@ -65,6 +65,24 @@ private data class HighlightRow(
 @Immutable data class ProfileGridPostUi(val id: String, val imageUrl: String?, val isVideo: Boolean)
 
 @Immutable
+data class PublicUserProfileUi(
+    val loading: Boolean = true,
+    val userId: String = "",
+    val username: String = "user",
+    val fullName: String = "",
+    val bio: String = "",
+    val website: String = "",
+    val pronouns: String = "",
+    val avatarUrl: String? = null,
+    val backgroundUrl: String? = null,
+    val backgroundType: String? = null,
+    val postsCount: Int = 0,
+    val followersCount: Int = 0,
+    val followingCount: Int = 0,
+    val posts: List<ProfileGridPostUi> = emptyList(),
+)
+
+@Immutable
 data class ProfileUiState(
     val loading: Boolean = true,
     val saving: Boolean = false,
@@ -101,7 +119,58 @@ class ProfileViewModel @Inject constructor(
     )
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
 
-    fun getSupabaseClient(): SupabaseClient = supabase
+    private val _publicUser = MutableStateFlow(PublicUserProfileUi())
+    val publicUser: StateFlow<PublicUserProfileUi> = _publicUser.asStateFlow()
+
+    fun loadPublicUser(targetUserId: String) {
+        viewModelScope.launch {
+            _publicUser.value = PublicUserProfileUi(loading = true, userId = targetUserId)
+            val profile = withContext(Dispatchers.IO) {
+                runCatching {
+                    supabase.from("profiles").select(
+                        Columns.list("id", "username", "full_name", "bio", "website", "pronouns", "profile_image_url", "background_url", "background_type", "followers_count", "following_count", "posts_count")
+                    ) { filter { eq("id", targetUserId) } }.decodeSingleOrNull<UserProfileRow>()
+                }.getOrNull()
+            }
+            val userPosts = withContext(Dispatchers.IO) {
+                runCatching {
+                    supabase.from("posts").select(Columns.list("id", "image_url", "media_type")) {
+                        filter { eq("user_id", targetUserId) }
+                        order("created_at", Order.DESCENDING)
+                    }.decodeList<UserPostGridRow>()
+                }.getOrElse {
+                    runCatching {
+                        supabase.from("posts").select(Columns.list("id", "image_url", "media_type")) {
+                            filter { eq("user_id", targetUserId) }
+                        }.decodeList<UserPostGridRow>()
+                    }.getOrDefault(emptyList())
+                }
+            }
+            val mappedPosts = userPosts.map { row ->
+                ProfileGridPostUi(row.id, MediaUrls.publicUrl(row.imageUrl, "posts"), row.mediaType == "video")
+            }
+            _publicUser.value = PublicUserProfileUi(
+                loading = false,
+                userId = targetUserId,
+                username = profile?.username?.takeIf { it.isNotBlank() } ?: "user",
+                fullName = profile?.fullName.orEmpty(),
+                bio = profile?.bio.orEmpty(),
+                website = profile?.website.orEmpty(),
+                pronouns = profile?.pronouns.orEmpty(),
+                avatarUrl = profile?.profileImageUrl?.takeUnless { Mut2StartupCache.isGooglePhoto(it) }?.let { MediaUrls.publicUrl(it, "avatars") },
+                backgroundUrl = MediaUrls.publicUrl(profile?.backgroundUrl, "posts"),
+                backgroundType = profile?.backgroundType,
+                postsCount = maxOf(profile?.postsCount ?: 0, mappedPosts.size),
+                followersCount = profile?.followersCount ?: 0,
+                followingCount = profile?.followingCount ?: 0,
+                posts = mappedPosts,
+            )
+        }
+    }
+
+    fun adjustPublicFollowersCount(delta: Int) {
+        _publicUser.update { it.copy(followersCount = (it.followersCount + delta).coerceAtLeast(0)) }
+    }
 
     init {
         viewModelScope.launch {

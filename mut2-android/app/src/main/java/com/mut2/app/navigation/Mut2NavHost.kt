@@ -124,7 +124,7 @@ fun Mut2App(
     inspectingUserId?.let { targetUid ->
         PublicUserProfileScreen(
             targetUserId = targetUid,
-            supabase = profileViewModel.getSupabaseClient(),
+            viewModel = profileViewModel,
             isFollowing = targetUid in followGraph.followingIds,
             isFollowerOfMe = targetUid in followGraph.followerIds,
             onToggleFollow = { shouldFollow ->
