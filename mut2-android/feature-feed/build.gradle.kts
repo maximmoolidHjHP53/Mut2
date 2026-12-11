@@ -31,6 +31,7 @@ android {
 }
 
 dependencies {
+    implementation("io.coil-kt.coil3:coil-gif:3.0.4")
     implementation(project(":core-database"))
     implementation(project(":core-network"))
     implementation("com.google.dagger:hilt-android:2.51.1")
