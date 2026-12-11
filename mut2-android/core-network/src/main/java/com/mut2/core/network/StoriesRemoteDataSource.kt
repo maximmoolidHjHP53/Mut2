@@ -6,6 +6,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.UUID
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
@@ -273,13 +277,21 @@ class StoriesRemoteDataSource @Inject constructor(
         if (clean.isEmpty() || storyId.startsWith("local_")) return
         runCatching {
             supabase.from("story_replies").insert(
-                StoryReplyRow(
-                    storyId = storyId,
-                    senderId = uid,
-                    ownerId = ownerId,
-                    replyText = clean,
-                )
+                StoryReplyRow(storyId = storyId, senderId = uid, ownerId = ownerId, replyText = clean)
             )
+        }
+        runCatching {
+            val storyMedia = supabase.from("stories").select(Columns.list("media_url")) {
+                filter { eq("id", storyId) }
+            }.decodeSingleOrNull<ActiveStoryDto>()?.mediaUrl
+            val thumbUrl = MediaUrls.publicUrl(storyMedia, "stories")
+            supabase.postgrest.rpc("send_message", buildJsonObject {
+                put("p_peer", ownerId)
+                put("p_client_id", UUID.randomUUID().toString())
+                put("p_kind", "story_reply")
+                put("p_body", clean)
+                thumbUrl?.let { put("p_story_thumb", it) }
+            })
         }
     }
 

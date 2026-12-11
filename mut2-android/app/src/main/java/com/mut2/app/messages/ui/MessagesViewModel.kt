@@ -115,10 +115,10 @@ class MessagesViewModel @Inject constructor(
         }
     }
 
-    fun saveNote(body: String, location: String?) {
+    fun saveNote(body: String, location: String?, gifUrl: String? = null, audience: String = "friends") {
         viewModelScope.launch {
             runCatching {
-                repo.setNote(body, location)
+                repo.setNote(body, location, gifUrl, audience)
                 repo.myNote()
             }.onSuccess { _myNote.value = it }
         }

@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.location.Location
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +15,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,20 +48,31 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.tasks.Tasks
 import com.mut2.app.R
 import com.mut2.app.messages.data.Barangay
+import com.mut2.app.messages.data.GifItem
+import com.mut2.app.messages.data.GiphyRepository
 import com.mut2.app.messages.data.InboxRow
 import com.mut2.app.messages.data.UserSuggestion
 import com.mut2.core.ui.R as CoreR
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private val PillBg = Color(0xFF262626)
+private val ComposerBg = Color(0xFF0E0E12)
 private val MutedGray = Color(0xFFA8A8A8)
 private val IgBlue = Color(0xFF0095F6)
 
 @Composable
 fun AvatarCircle(url: String?, size: Dp, fallbackLetter: String = "M") {
-    val resolved = remember(url) { com.mut2.core.network.MediaUrls.publicUrl(url, "avatars") }
+    val resolved = remember(url) {
+        when {
+            url.isNullOrBlank() -> null
+            url.startsWith("/") -> File(url)
+            else -> com.mut2.core.network.MediaUrls.publicUrl(url, "avatars")
+        }
+    }
     Box(
         modifier = Modifier.size(size).clip(CircleShape).background(PillBg),
         contentAlignment = Alignment.Center,
@@ -80,6 +93,8 @@ fun AvatarCircle(url: String?, size: Dp, fallbackLetter: String = "M") {
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MessagesScreen(
+    selfUsername: String = "",
+    selfAvatarUrl: String? = null,
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
     vm: MessagesViewModel = hiltViewModel(),
@@ -99,10 +114,31 @@ fun MessagesScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
 
+    val effectiveName = selfUsername.ifBlank { me?.peerUsername.orEmpty() }
+    val effectiveAvatar = selfAvatarUrl?.takeIf { it.isNotBlank() } ?: me?.peerAvatarUrl
+
     val visibleRows = remember(rows, unreadOnly) {
         if (unreadOnly) rows.filter { it.unread } else rows
     }
     val peerNotes = remember(rows) { rows.filter { !it.noteText.isNullOrBlank() } }
+
+    if (editingNote) {
+        FullScreenNoteComposer(
+            vm = vm,
+            avatarUrl = effectiveAvatar,
+            fallbackLetter = effectiveName.firstOrNull()?.toString() ?: "M",
+            initialText = myNote?.body.orEmpty(),
+            initialLocation = myNote?.locationName,
+            initialGif = myNote?.gifUrl,
+            initialAudience = myNote?.audience ?: "friends",
+            onClose = { editingNote = false },
+            onShare = { body, location, gifUrl, audience ->
+                vm.saveNote(body, location, gifUrl, audience)
+                editingNote = false
+            },
+        )
+        return
+    }
 
     if (searching) {
         SearchPeopleOverlay(
@@ -119,7 +155,6 @@ fun MessagesScreen(
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
-        // Instagram Top Bar: Back + @username v + Compose icon
         Row(
             Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -129,7 +164,7 @@ fun MessagesScreen(
             }
             Spacer(Modifier.width(4.dp))
             Text(
-                text = me?.peerUsername?.takeIf { it.isNotBlank() } ?: stringResource(R.string.messages_title),
+                text = effectiveName.ifBlank { stringResource(R.string.messages_title) },
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp,
@@ -148,7 +183,6 @@ fun MessagesScreen(
             }
         }
 
-        // Pill Search Bar ("Search")
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -168,7 +202,6 @@ fun MessagesScreen(
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = IgBlue, trackColor = Color.Black)
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            // Horizontal Notes Tray
             item(key = "notes_tray") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
@@ -177,10 +210,11 @@ fun MessagesScreen(
                     item(key = "me_note") {
                         NoteBubble(
                             label = stringResource(R.string.your_note),
-                            avatar = me?.peerAvatarUrl,
-                            fallback = me?.peerUsername?.firstOrNull()?.toString() ?: "Y",
+                            avatar = effectiveAvatar,
+                            fallback = effectiveName.firstOrNull()?.toString() ?: "M",
                             note = myNote?.body,
                             location = myNote?.locationName,
+                            gifUrl = myNote?.gifUrl,
                             isSelf = true,
                             onClick = { editingNote = true },
                         )
@@ -192,6 +226,7 @@ fun MessagesScreen(
                             fallback = p.peerUsername.firstOrNull()?.toString() ?: "U",
                             note = p.noteText,
                             location = p.noteLocation,
+                            gifUrl = null,
                             isSelf = false,
                             onClick = { onOpen(p.peerId) },
                         )
@@ -199,7 +234,6 @@ fun MessagesScreen(
                 }
             }
 
-            // Instagram Pill Filter Chips: Filters | Primary | Requests | General
             item(key = "filter_chips") {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
@@ -238,7 +272,6 @@ fun MessagesScreen(
                 }
             }
 
-            // Bottom "Accounts to follow" section matching screenshot 1 & 11
             if (suggestions.isNotEmpty()) {
                 item(key = "suggestions_hdr") {
                     Row(
@@ -246,10 +279,10 @@ fun MessagesScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Accounts to follow", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("See all", color = IgBlue, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { searching = true })
+                        Text("See all", color = IgBlue, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { searching = true; vm.searchPeople("") })
                     }
                 }
-                items(suggestions.take(5), key = { "sug_${it.id}" }) { user ->
+                items(suggestions.take(6), key = { "sug_${it.id}" }) { user ->
                     val isFollowed = user.id in followedIds
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable { onOpen(user.id) }.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -297,19 +330,6 @@ fun MessagesScreen(
             }
         }
     }
-
-    if (editingNote) {
-        NoteEditorSheet(
-            vm = vm,
-            initialText = myNote?.body.orEmpty(),
-            initialLocation = myNote?.locationName,
-            onDismiss = { editingNote = false },
-            onSave = { body, location ->
-                vm.saveNote(body, location)
-                editingNote = false
-            },
-        )
-    }
 }
 
 @Composable
@@ -321,12 +341,7 @@ private fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     ) {
-        Text(
-            text = text,
-            color = if (selected) Color.Black else Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Text(text = text, color = if (selected) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -358,9 +373,7 @@ private fun InboxItem(row: InboxRow, modifier: Modifier) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (row.unread) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(IgBlue))
-        }
+        if (row.unread) Box(Modifier.size(8.dp).clip(CircleShape).background(IgBlue))
     }
 }
 
@@ -371,32 +384,47 @@ private fun NoteBubble(
     fallback: String,
     note: String?,
     location: String?,
+    gifUrl: String?,
     isSelf: Boolean,
     onClick: () -> Unit,
 ) {
     Column(
-        Modifier.width(84.dp).clickable(onClick = onClick),
+        Modifier.width(86.dp).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.height(84.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-            AvatarCircle(avatar, 66.dp, fallback)
-            val bubbleText = note?.takeIf { it.isNotBlank() } ?: if (isSelf) "Note..." else null
-            if (bubbleText != null) {
+        Box(Modifier.height(86.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            AvatarCircle(avatar, 68.dp, fallback)
+            val bubbleText = note?.takeIf { it.isNotBlank() } ?: if (isSelf && gifUrl == null) "Note..." else null
+            if (bubbleText != null || gifUrl != null) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(15.dp),
                     color = PillBg,
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
-                    Text(
-                        text = bubbleText,
-                        color = if (note.isNullOrBlank()) MutedGray else Color.White,
-                        fontSize = 11.5.sp,
-                        lineHeight = 14.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                    Column(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    )
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (gifUrl != null) {
+                            AsyncImage(
+                                model = gifUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
+                            )
+                        }
+                        if (bubbleText != null) {
+                            Text(
+                                text = bubbleText,
+                                color = if (note.isNullOrBlank()) MutedGray else Color.White,
+                                fontSize = 11.5.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -404,6 +432,318 @@ private fun NoteBubble(
         Text(label, color = if (isSelf) MutedGray else Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!location.isNullOrBlank()) {
             Text("📍 $location", color = IgBlue, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FullScreenNoteComposer(
+    vm: MessagesViewModel,
+    avatarUrl: String?,
+    fallbackLetter: String,
+    initialText: String,
+    initialLocation: String?,
+    initialGif: String?,
+    initialAudience: String,
+    onClose: () -> Unit,
+    onShare: (String, String?, String?, String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var body by rememberSaveable { mutableStateOf(initialText) }
+    var location by rememberSaveable { mutableStateOf(initialLocation) }
+    var gifUrl by rememberSaveable { mutableStateOf(initialGif) }
+    var audience by rememberSaveable { mutableStateOf(initialAudience) }
+
+    var showLocationSheet by rememberSaveable { mutableStateOf(false) }
+    var showGifSheet by rememberSaveable { mutableStateOf(false) }
+    var showAudienceSheet by rememberSaveable { mutableStateOf(false) }
+
+    var nearby by remember { mutableStateOf<List<Barangay>>(emptyList()) }
+    var locBusy by remember { mutableStateOf(false) }
+    var locError by remember { mutableStateOf<String?>(null) }
+
+    fun hasLocationPermission() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    suspend fun loadNearby() {
+        locBusy = true; locError = null
+        val loc = currentLocation(context)
+        if (loc == null) locError = context.getString(R.string.location_unavailable)
+        else runCatching { vm.nearbyBarangays(loc.latitude, loc.longitude) }.onSuccess { nearby = it }.onFailure { locError = context.getString(R.string.location_unavailable) }
+        locBusy = false
+    }
+
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scope.launch { loadNearby() } else locError = context.getString(R.string.location_denied)
+    }
+
+    val canShare = body.isNotBlank() || location != null || gifUrl != null
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ComposerBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        // Top-left X close button
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+            IconButton(onClick = onClose) {
+                Text("✕", color = Color.White, fontSize = 22.sp)
+            }
+        }
+
+        // Center Avatar + Overlapping Note Bubble + Location & GIF Icons
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(contentAlignment = Alignment.BottomCenter) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color(0xFF232329),
+                        modifier = Modifier.widthIn(min = 120.dp, max = 230.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (gifUrl != null) {
+                                Box {
+                                    AsyncImage(
+                                        model = gifUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)),
+                                    )
+                                    Text(
+                                        "✕",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xAA000000))
+                                            .clickable { gifUrl = null }
+                                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            BasicTextField(
+                                value = body,
+                                onValueChange = { if (it.length <= 60) body = it },
+                                textStyle = TextStyle(
+                                    color = Color.White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                ),
+                                cursorBrush = SolidColor(Color.White),
+                                decorationBox = { inner ->
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (body.isEmpty()) {
+                                            Text("Note...", color = MutedGray, fontSize = 18.sp, textAlign = TextAlign.Center)
+                                        }
+                                        inner()
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(84.dp))
+                }
+                AvatarCircle(avatarUrl, 96.dp, fallbackLetter)
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Two Instagram Circular Action Buttons: Location Pin & GIF (No Music)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1D1D24))
+                        .border(1.dp, Color(0xFF3A3A44), CircleShape)
+                        .clickable { showGifSheet = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("GIF", color = Color(0xFF30D158), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+
+            if (!location.isNullOrBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF1D1D24))
+                        .clickable { location = null }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("📍 $location", color = IgBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(6.dp))
+                    Text("✕", color = MutedGray, fontSize = 12.sp)
+                }
+            }
+        }
+
+        // Bottom Audience Picker ("Share with friends >") & Share Pill Button
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.clickable { showAudienceSheet = true }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (audience == "close_friends") "⭐" else "👥", fontSize = 14.sp)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (audience == "close_friends") "Share with Close Friends >" else "Share with friends >",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Button(
+                onClick = { onShare(body.trim(), location, gifUrl, audience) },
+                enabled = canShare,
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (canShare) IgBlue else Color(0xFF23253A),
+                    contentColor = Color.White,
+                    disabledContainerColor = Color(0xFF23253A),
+                    disabledContentColor = MutedGray,
+                ),
+            ) {
+                Text("Share", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+    }
+
+    // Audience Bottom Sheet (screenshot 6 & 18)
+    if (showAudienceSheet) {
+        ModalBottomSheet(onDismissRequest = { showAudienceSheet = false }, containerColor = Color(0xFF1C1C1E)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Cancel", color = Color.White, modifier = Modifier.clickable { showAudienceSheet = false })
+                    Text("Share with", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("Done", color = IgBlue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { showAudienceSheet = false })
+                }
+                Row(
+                    Modifier.fillMaxWidth().clickable { audience = "friends" }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(PillBg), contentAlignment = Alignment.Center) { Text("👥", fontSize = 18.sp) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Friends", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Followers you follow back", color = MutedGray, fontSize = 12.5.sp)
+                    }
+                    RadioButton(selected = audience == "friends", onClick = { audience = "friends" })
+                }
+                Row(
+                    Modifier.fillMaxWidth().clickable { audience = "close_friends" }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF30D158)), contentAlignment = Alignment.Center) { Text("★", color = Color.White, fontSize = 18.sp) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Close Friends", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Selected close friends", color = MutedGray, fontSize = 12.5.sp)
+                    }
+                    RadioButton(selected = audience == "close_friends", onClick = { audience = "close_friends" })
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+
+    // Location Picker Bottom Sheet (screenshot 7 & 9)
+    if (showLocationSheet) {
+        ModalBottomSheet(onDismissRequest = { showLocationSheet = false }, containerColor = Color(0xFF141418)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Choose a location to tag", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                if (locBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = IgBlue)
+                locError?.let { Text(it, color = Color(0xFFFF453A), fontSize = 12.5.sp) }
+                nearby.forEach { b ->
+                    Column(
+                        Modifier.fillMaxWidth().clickable {
+                            location = "${b.name}, ${b.city}"
+                            showLocationSheet = false
+                        }.padding(vertical = 8.dp)
+                    ) {
+                        Text("${b.name}, ${b.city}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
+                        Text("${"%.1f".format(b.km)} mi", color = MutedGray, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // GIF Picker Bottom Sheet for Note
+    if (showGifSheet) {
+        NoteGifSheet(
+            onPick = { url -> gifUrl = url; showGifSheet = false },
+            onDismiss = { showGifSheet = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NoteGifSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var gifs by remember { mutableStateOf<List<GifItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(query) {
+        delay(350)
+        loading = true
+        runCatching { GiphyRepository.search(query.trim()) }.onSuccess { gifs = it }
+        loading = false
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF121212)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.gif_search_hint)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = IgBlue)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxWidth().height(380.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(gifs, key = { it.id }) { g ->
+                    AsyncImage(
+                        model = g.preview,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp)).clickable { onPick(g.full) },
+                    )
+                }
+            }
         }
     }
 }
@@ -427,17 +767,20 @@ private fun SearchPeopleOverlay(
             ) {
                 Icon(painterResource(CoreR.drawable.ic_mut2_search), null, tint = MutedGray, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text("Search", color = MutedGray, fontSize = 15.sp)
-                    BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        singleLine = true,
-                        textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
-                        cursorBrush = SolidColor(Color.White),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                    cursorBrush = SolidColor(Color.White),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) Text("Search", color = MutedGray, fontSize = 15.sp)
+                            inner()
+                        }
+                    },
+                )
             }
         }
         Text("More suggestions", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -472,82 +815,4 @@ private fun ActionRow(label: String, danger: Boolean = false, onClick: () -> Uni
 @SuppressLint("MissingPermission")
 private suspend fun currentLocation(context: Context): Location? = withContext(Dispatchers.IO) {
     runCatching { Tasks.await(LocationServices.getFusedLocationProviderClient(context).lastLocation) }.getOrNull()
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NoteEditorSheet(
-    vm: MessagesViewModel,
-    initialText: String,
-    initialLocation: String?,
-    onDismiss: () -> Unit,
-    onSave: (String, String?) -> Unit,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var body by rememberSaveable { mutableStateOf(initialText) }
-    var location by rememberSaveable { mutableStateOf(initialLocation) }
-    var nearby by remember { mutableStateOf<List<Barangay>>(emptyList()) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    fun hasLocationPermission() =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-    suspend fun loadNearby() {
-        busy = true; error = null
-        val loc = currentLocation(context)
-        if (loc == null) error = context.getString(R.string.location_unavailable)
-        else runCatching { vm.nearbyBarangays(loc.latitude, loc.longitude) }.onSuccess { nearby = it }.onFailure { error = context.getString(R.string.location_unavailable) }
-        busy = false
-    }
-
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) scope.launch { loadNearby() } else error = context.getString(R.string.location_denied)
-    }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF121212)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.note_title), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                Button(
-                    onClick = { onSave(body.trim(), location) },
-                    enabled = body.isNotBlank() || location != null,
-                    colors = ButtonDefaults.buttonColors(containerColor = IgBlue),
-                ) { Text(stringResource(R.string.share), color = Color.White, fontWeight = FontWeight.Bold) }
-            }
-            OutlinedTextField(
-                value = body,
-                onValueChange = { if (it.length <= 60) body = it },
-                singleLine = true,
-                placeholder = { Text(stringResource(R.string.note_placeholder)) },
-                supportingText = { Text("${body.length}/60", color = MutedGray) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val chosen = location
-            if (chosen != null) {
-                AssistChip(onClick = { location = null }, label = { Text("📍 $chosen ✕", color = IgBlue) })
-            } else {
-                TextButton(onClick = {
-                    if (hasLocationPermission()) scope.launch { loadNearby() }
-                    else permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                }) { Text(stringResource(R.string.add_location), color = IgBlue) }
-            }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = IgBlue)
-            error?.let { Text(it, color = Color(0xFFFF453A), fontSize = 12.sp) }
-            if (chosen == null && nearby.isNotEmpty()) {
-                Text("Choose a location to tag", color = Color.White, fontWeight = FontWeight.SemiBold)
-                nearby.forEach { b ->
-                    Column(
-                        Modifier.fillMaxWidth().clickable { location = "${b.name}, ${b.city}" }.padding(vertical = 8.dp)
-                    ) {
-                        Text("${b.name}, ${b.city}", color = Color.White, fontWeight = FontWeight.Medium)
-                        Text("${"%.1f".format(b.km)} mi", color = MutedGray, fontSize = 12.sp)
-                    }
-                }
-            }
-            Text(stringResource(R.string.note_visible), color = MutedGray, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(12.dp))
-        }
-    }
 }

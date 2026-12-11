@@ -214,6 +214,8 @@ fun Mut2App(
                 popExitTransition = { slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(280)) + fadeOut(tween(280)) },
             ) {
                 MessagesScreen(
+                    selfUsername = effectiveUsername,
+                    selfAvatarUrl = effectiveAvatarUrl,
                     onBack = { navController.popBackStack() },
                     onOpen = { peerId -> navController.navigate("chat/$peerId") },
                 )

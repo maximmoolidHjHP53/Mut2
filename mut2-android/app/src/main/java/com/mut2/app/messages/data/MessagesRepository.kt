@@ -71,6 +71,8 @@ data class MessageRow(
 data class NoteRow(
     val body: String? = null,
     @SerialName("location_name") val locationName: String? = null,
+    @SerialName("gif_url") val gifUrl: String? = null,
+    val audience: String? = "friends",
 )
 
 @Serializable
@@ -150,11 +152,17 @@ class MessagesRepository @Inject constructor(private val supabase: SupabaseClien
     suspend fun myNote(): NoteRow? =
         rpcList<NoteRow>("get_my_note", buildJsonObject { }).firstOrNull()
 
-    suspend fun setNote(body: String, location: String?) {
+    suspend fun setNote(body: String, location: String?, gifUrl: String? = null, audience: String = "friends") {
         rpcRaw("set_note", buildJsonObject {
             put("p_body", body)
             location?.let { put("p_location", it) }
         })
+        runCatching {
+            supabase.postgrest.from("user_notes").update({
+                set("gif_url", gifUrl)
+                set("audience", audience)
+            }) { filter { eq("user_id", meId) } }
+        }
     }
 
     suspend fun nearbyBarangays(lat: Double, lng: Double): List<Barangay> =
@@ -177,9 +185,12 @@ class MessagesRepository @Inject constructor(private val supabase: SupabaseClien
 
     suspend fun searchUsers(query: String): List<UserSuggestion> {
         val q = query.trim()
-        val res = supabase.postgrest.from("profiles").select {
+        val uid = meId
+        val res = supabase.postgrest.from("profiles").select(
+            io.github.jan.supabase.postgrest.query.Columns.list("id", "username", "full_name", "profile_image_url")
+        ) {
             filter {
-                neq("id", meId)
+                if (uid.isNotEmpty()) neq("id", uid)
                 if (q.isNotEmpty()) {
                     or {
                         ilike("username", "%$q%")
@@ -187,9 +198,9 @@ class MessagesRepository @Inject constructor(private val supabase: SupabaseClien
                     }
                 }
             }
-            limit(15)
+            limit(20)
         }
-        return json.decodeFromString(res.data)
+        return json.decodeFromString<List<UserSuggestion>>(res.data).filter { it.username.isNotBlank() || it.fullName.isNotBlank() }
     }
 
     suspend fun followUser(targetId: String) {

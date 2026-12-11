@@ -637,8 +637,8 @@ fun InstagramStoryViewerScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .imePadding()
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xBB000000))))
+                        .imePadding()
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -652,23 +652,26 @@ fun InstagramStoryViewerScreen(
                             .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (replyDraft.isEmpty()) {
-                                Text(
-                                    text = "Send message",
-                                    color = Color(0xFFE5E5EA),
-                                    fontSize = 14.sp,
-                                )
-                            }
-                            BasicTextField(
-                                value = replyDraft,
-                                onValueChange = { replyDraft = it },
-                                singleLine = true,
-                                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-                                cursorBrush = SolidColor(Color.White),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+                        BasicTextField(
+                            value = replyDraft,
+                            onValueChange = { replyDraft = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                            cursorBrush = SolidColor(Color.White),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (replyDraft.isEmpty()) {
+                                        Text(
+                                            text = "Send message",
+                                            color = Color(0xFFE5E5EA),
+                                            fontSize = 14.sp,
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                        )
                         if (replyDraft.isNotBlank()) {
                             Box(
                                 modifier = Modifier
