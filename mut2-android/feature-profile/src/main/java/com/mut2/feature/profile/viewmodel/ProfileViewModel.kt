@@ -1,16 +1,23 @@
 package com.mut2.feature.profile.viewmodel
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mut2.core.network.MediaUrls
+import com.mut2.core.ui.cache.Mut2StartupCache
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +30,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.ByteArrayOutputStream
+import java.io.File
 import javax.inject.Inject
 
 @Serializable
@@ -32,7 +41,10 @@ private data class UserProfileRow(
     @SerialName("full_name") val fullName: String? = null,
     val bio: String? = null,
     val website: String? = null,
+    val pronouns: String? = null,
     @SerialName("profile_image_url") val profileImageUrl: String? = null,
+    @SerialName("background_url") val backgroundUrl: String? = null,
+    @SerialName("background_type") val backgroundType: String? = null,
     @SerialName("followers_count") val followersCount: Int? = 0,
     @SerialName("following_count") val followingCount: Int? = 0,
     @SerialName("posts_count") val postsCount: Int? = 0,
@@ -52,28 +64,21 @@ private data class HighlightRow(
     @SerialName("cover_image_url") val coverImageUrl: String? = null,
 )
 
-@Immutable
-data class ProfileHighlightUi(
-    val id: String,
-    val title: String,
-    val coverUrl: String?,
-)
-
-@Immutable
-data class ProfileGridPostUi(
-    val id: String,
-    val imageUrl: String?,
-    val isVideo: Boolean,
-)
+@Immutable data class ProfileHighlightUi(val id: String, val title: String, val coverUrl: String?)
+@Immutable data class ProfileGridPostUi(val id: String, val imageUrl: String?, val isVideo: Boolean)
 
 @Immutable
 data class ProfileUiState(
     val loading: Boolean = true,
+    val saving: Boolean = false,
     val username: String = "",
     val fullName: String = "",
     val bio: String = "",
     val website: String = "",
+    val pronouns: String = "",
     val avatarUrl: String? = null,
+    val backgroundUrl: String? = null,
+    val backgroundType: String? = null,
     val postsCount: Int = 0,
     val followersCount: Int = 0,
     val followingCount: Int = 0,
@@ -84,17 +89,23 @@ data class ProfileUiState(
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val supabase: SupabaseClient,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ProfileUiState())
+    private val _state = MutableStateFlow(
+        ProfileUiState(
+            username = Mut2StartupCache.getCachedUsername(context),
+            avatarUrl = Mut2StartupCache.getCachedAvatarUrl(context),
+            backgroundUrl = Mut2StartupCache.getCachedBackgroundUrl(context),
+            backgroundType = Mut2StartupCache.getCachedBackgroundType(context),
+        )
+    )
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
 
     init {
         viewModelScope.launch {
             supabase.auth.sessionStatus.collect { status ->
-                if (status is SessionStatus.Authenticated) {
-                    refresh()
-                }
+                if (status is SessionStatus.Authenticated) refresh()
             }
         }
         refresh()
@@ -113,61 +124,44 @@ class ProfileViewModel @Inject constructor(
             try {
                 val profile = withContext(Dispatchers.IO) {
                     runCatching {
-                        supabase.from("profiles")
-                            .select(
-                                Columns.list(
-                                    "id",
-                                    "username",
-                                    "full_name",
-                                    "bio",
-                                    "website",
-                                    "profile_image_url",
-                                    "followers_count",
-                                    "following_count",
-                                    "posts_count",
-                                )
-                            ) { filter { eq("id", uid) } }
-                            .decodeSingleOrNull<UserProfileRow>()
-                    }.getOrNull()
+                        supabase.from("profiles").select(
+                            Columns.list("id", "username", "full_name", "bio", "website", "pronouns", "profile_image_url", "background_url", "background_type", "followers_count", "following_count", "posts_count")
+                        ) { filter { eq("id", uid) } }.decodeSingleOrNull<UserProfileRow>()
+                    }.getOrElse {
+                        runCatching {
+                            supabase.from("profiles").select(
+                                Columns.list("id", "username", "full_name", "bio", "website", "profile_image_url", "followers_count", "following_count", "posts_count")
+                            ) { filter { eq("id", uid) } }.decodeSingleOrNull<UserProfileRow>()
+                        }.getOrNull()
+                    }
                 }
 
                 val userPosts = withContext(Dispatchers.IO) {
                     runCatching {
-                        supabase.from("posts")
-                            .select(Columns.list("id", "image_url", "media_type")) {
-                                filter { eq("user_id", uid) }
-                                order("created_at", Order.DESCENDING)
-                            }
-                            .decodeList<UserPostGridRow>()
-                    }.getOrElse {
-                        runCatching {
-                            supabase.from("posts")
-                                .select(Columns.list("id", "image_url", "media_type")) {
-                                    filter { eq("user_id", uid) }
-                                }
-                                .decodeList<UserPostGridRow>()
-                        }.getOrDefault(emptyList())
-                    }
+                        supabase.from("posts").select(Columns.list("id", "image_url", "media_type")) {
+                            filter { eq("user_id", uid) }
+                            order("created_at", Order.DESCENDING)
+                        }.decodeList<UserPostGridRow>()
+                    }.getOrDefault(emptyList())
                 }
 
                 val userHighlights = withContext(Dispatchers.IO) {
                     runCatching {
-                        supabase.from("highlights")
-                            .select(Columns.list("id", "title", "cover_image_url")) {
-                                filter { eq("user_id", uid) }
-                            }
-                            .decodeList<HighlightRow>()
+                        supabase.from("highlights").select(Columns.list("id", "title", "cover_image_url")) {
+                            filter { eq("user_id", uid) }
+                        }.decodeList<HighlightRow>()
                     }.getOrDefault(emptyList())
                 }
 
-                val resolvedUsername = profile?.username?.takeIf { it.isNotBlank() }
-                    ?: emailPrefix
-                val resolvedFullName = profile?.fullName?.takeIf { it.isNotBlank() }
-                    ?: metaName
+                val resolvedUsername = profile?.username?.takeIf { it.isNotBlank() } ?: emailPrefix
+                val resolvedFullName = profile?.fullName?.takeIf { it.isNotBlank() } ?: metaName
                 val rawAvatar = profile?.profileImageUrl?.takeIf { it.isNotBlank() && !it.contains("googleusercontent.com") }
-                    ?: profile?.profileImageUrl?.takeIf { it.isNotBlank() }
-                    ?: metaAvatar
-                val resolvedAvatarUrl = MediaUrls.publicUrl(rawAvatar, "avatars")
+                    ?: profile?.profileImageUrl?.takeIf { it.isNotBlank() } ?: metaAvatar
+                val resolvedAvatarUrl = MediaUrls.publicUrl(rawAvatar, "avatars") ?: Mut2StartupCache.getCachedAvatarUrl(context)
+                val resolvedBgUrl = MediaUrls.publicUrl(profile?.backgroundUrl, "posts") ?: Mut2StartupCache.getCachedBackgroundUrl(context)
+                val resolvedBgType = profile?.backgroundType?.takeIf { it.isNotBlank() } ?: Mut2StartupCache.getCachedBackgroundType(context)
+
+                Mut2StartupCache.saveProfileSnapshot(context, resolvedUsername, resolvedAvatarUrl, resolvedBgUrl, resolvedBgType)
 
                 _state.update {
                     it.copy(
@@ -176,23 +170,18 @@ class ProfileViewModel @Inject constructor(
                         fullName = resolvedFullName,
                         bio = profile?.bio.orEmpty(),
                         website = profile?.website.orEmpty(),
+                        pronouns = profile?.pronouns.orEmpty(),
                         avatarUrl = resolvedAvatarUrl,
+                        backgroundUrl = resolvedBgUrl,
+                        backgroundType = resolvedBgType,
                         postsCount = maxOf(profile?.postsCount ?: 0, userPosts.size),
                         followersCount = profile?.followersCount ?: 0,
                         followingCount = profile?.followingCount ?: 0,
                         highlights = userHighlights.map { h ->
-                            ProfileHighlightUi(
-                                id = h.id,
-                                title = h.title?.takeIf { t -> t.isNotBlank() } ?: "Highlight",
-                                coverUrl = MediaUrls.publicUrl(h.coverImageUrl, "stories"),
-                            )
+                            ProfileHighlightUi(h.id, h.title?.takeIf { t -> t.isNotBlank() } ?: "Highlight", MediaUrls.publicUrl(h.coverImageUrl, "stories"))
                         },
                         posts = userPosts.map { row ->
-                            ProfileGridPostUi(
-                                id = row.id,
-                                imageUrl = MediaUrls.publicUrl(row.imageUrl, "posts"),
-                                isVideo = row.mediaType == "video",
-                            )
+                            ProfileGridPostUi(row.id, MediaUrls.publicUrl(row.imageUrl, "posts"), row.mediaType == "video")
                         },
                     )
                 }
@@ -204,30 +193,109 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun updateProfile(fullName: String, bio: String, website: String) {
+    fun saveFullProfile(
+        fullName: String, username: String, bio: String, website: String, pronouns: String,
+        newAvatarUri: Uri?, newBackgroundUri: Uri?, newBackgroundIsVideo: Boolean, onDone: () -> Unit,
+    ) {
         val uid = supabase.auth.currentUserOrNull()?.id ?: return
         viewModelScope.launch {
+            _state.update { it.copy(saving = true) }
             try {
+                var finalAvatarUrl = _state.value.avatarUrl
+                var finalBgUrl = _state.value.backgroundUrl
+                var finalBgType = _state.value.backgroundType
+
                 withContext(Dispatchers.IO) {
-                    supabase.from("profiles").update({
-                        set("full_name", fullName.trim())
-                        set("bio", bio.trim())
-                        set("website", website.trim())
-                    }) {
-                        filter { eq("id", uid) }
+                    val cacheDir = File(context.cacheDir, "profile_media").apply { mkdirs() }
+                    if (newAvatarUri != null) {
+                        val bytes = encodeJpeg(newAvatarUri, 512, square = true)
+                        val localFile = File(cacheDir, "avatar_${System.currentTimeMillis()}.jpg").apply { writeBytes(bytes) }
+                        Mut2StartupCache.saveLocalCachedMedia(context, localAvatarPath = localFile.absolutePath)
+                        finalAvatarUrl = localFile.absolutePath
+
+                        val path = "$uid/avatar_${System.currentTimeMillis()}.jpg"
+                        supabase.storage.from("avatars").upload(path, bytes) { upsert = true }
+                        MediaUrls.publicUrl(path, "avatars")?.let { url ->
+                            finalAvatarUrl = url
+                            Mut2StartupCache.saveProfileSnapshot(context, username, url)
+                        }
+                    }
+
+                    if (newBackgroundUri != null) {
+                        val ext = if (newBackgroundIsVideo) "mp4" else "jpg"
+                        val bgType = if (newBackgroundIsVideo) "video" else "image"
+                        val bytes = if (newBackgroundIsVideo) {
+                            context.contentResolver.openInputStream(newBackgroundUri)?.use { it.readBytes() } ?: error("Read video failed")
+                        } else {
+                            encodeJpeg(newBackgroundUri, 1080, square = false)
+                        }
+                        val localBg = File(cacheDir, "bg_${System.currentTimeMillis()}.$ext").apply { writeBytes(bytes) }
+                        Mut2StartupCache.saveLocalCachedMedia(context, localBgPath = localBg.absolutePath, bgType = bgType)
+                        finalBgUrl = localBg.absolutePath
+                        finalBgType = bgType
+
+                        val path = "$uid/bg_${System.currentTimeMillis()}.$ext"
+                        supabase.storage.from("posts").upload(path, bytes) { upsert = true }
+                        MediaUrls.publicUrl(path, "posts")?.let { url ->
+                            finalBgUrl = url
+                            Mut2StartupCache.saveProfileSnapshot(context, username, finalAvatarUrl, url, bgType)
+                        }
+                    }
+
+                    val cleanUser = username.trim()
+                    runCatching {
+                        supabase.from("profiles").update({
+                            set("full_name", fullName.trim())
+                            if (cleanUser.isNotBlank()) {
+                                set("username", cleanUser)
+                                set("username_lower", cleanUser.lowercase())
+                            }
+                            set("bio", bio.trim())
+                            set("website", website.trim())
+                            set("pronouns", pronouns.trim())
+                            if (finalAvatarUrl != null && finalAvatarUrl!!.startsWith("http")) set("profile_image_url", finalAvatarUrl)
+                            if (finalBgUrl != null && finalBgUrl!!.startsWith("http")) {
+                                set("background_url", finalBgUrl)
+                                set("background_type", finalBgType)
+                            }
+                        }) { filter { eq("id", uid) } }
                     }
                 }
-                refresh()
+
+                _state.update {
+                    it.copy(
+                        saving = false, fullName = fullName.trim(),
+                        username = username.trim().ifBlank { it.username },
+                        bio = bio.trim(), website = website.trim(), pronouns = pronouns.trim(),
+                        avatarUrl = finalAvatarUrl, backgroundUrl = finalBgUrl, backgroundType = finalBgType,
+                    )
+                }
+                onDone()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                _state.update { it.copy(saving = false) }
             }
         }
     }
 
-    fun signOut() {
-        viewModelScope.launch {
-            runCatching { supabase.auth.signOut() }
-        }
+    private fun encodeJpeg(uri: Uri, maxPx: Int, square: Boolean): ByteArray {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val largest = maxOf(bounds.outWidth, bounds.outHeight, 1)
+        var sample = 1
+        while (largest / (sample * 2) >= maxPx) sample *= 2
+        val src = resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: error("Cannot decode image")
+        val bmp = if (square) {
+            val side = minOf(src.width, src.height)
+            val crop = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+            if (side > maxPx) Bitmap.createScaledBitmap(crop, maxPx, maxPx, true) else crop
+        } else src
+        return ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 86, it) }.toByteArray()
     }
+
+    fun signOut() { viewModelScope.launch { runCatching { supabase.auth.signOut() } } }
 }
