@@ -1,5 +1,9 @@
 package com.mut2.feature.feed.viewmodel
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,14 +13,20 @@ import androidx.paging.map
 import com.mut2.core.database.FeedRepository
 import com.mut2.core.database.PostEntity
 import com.mut2.core.database.PostInteractionRepository
+import com.mut2.core.network.ActiveStoryDto
 import com.mut2.core.network.CommentDto
 import com.mut2.core.network.CommentsRemoteDataSource
 import com.mut2.core.network.MediaUrls
 import com.mut2.core.network.StoriesRemoteDataSource
+import com.mut2.core.ui.cache.Mut2StartupCache
 import com.mut2.core.ui.model.Mut2StoryUi
 import com.mut2.feature.feed.model.CommentUiModel
 import com.mut2.feature.feed.model.FeedPostUiModel
+import com.mut2.feature.feed.ui.components.PickedStoryMedia
+import com.mut2.feature.feed.ui.components.StoryAuthorGroupUi
+import com.mut2.feature.feed.ui.components.StorySlideUi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +36,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.time.OffsetDateTime
 import javax.inject.Inject
 
@@ -35,6 +47,7 @@ class FeedViewModel @Inject constructor(
     private val interactions: PostInteractionRepository,
     private val storiesSource: StoriesRemoteDataSource,
     private val commentsSource: CommentsRemoteDataSource,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     val posts: Flow<PagingData<FeedPostUiModel>> = feedRepository.feedPages()
@@ -44,6 +57,12 @@ class FeedViewModel @Inject constructor(
     private val _stories = MutableStateFlow<List<Mut2StoryUi>>(emptyList())
     val stories: StateFlow<List<Mut2StoryUi>> = _stories.asStateFlow()
 
+    private val _storyGroups = MutableStateFlow<List<StoryAuthorGroupUi>>(emptyList())
+    val storyGroups: StateFlow<List<StoryAuthorGroupUi>> = _storyGroups.asStateFlow()
+
+    private val _storyPublishing = MutableStateFlow(false)
+    val storyPublishing: StateFlow<Boolean> = _storyPublishing.asStateFlow()
+
     private val _activeComments = MutableStateFlow<List<CommentUiModel>>(emptyList())
     val activeComments: StateFlow<List<CommentUiModel>> = _activeComments.asStateFlow()
 
@@ -51,31 +70,164 @@ class FeedViewModel @Inject constructor(
     val commentsLoading: StateFlow<Boolean> = _commentsLoading.asStateFlow()
 
     init {
+        val cached = storiesSource.getCachedStories()
+        if (cached.isNotEmpty()) {
+            applyStoriesState(cached, emptyMap())
+        }
         refreshStories()
+    }
+
+    private fun applyStoriesState(
+        allRows: List<ActiveStoryDto>,
+        profiles: Map<String, com.mut2.core.network.StoryProfileDto>,
+    ) {
+        val currentUid = storiesSource.currentUserId()
+        val selfId = currentUid ?: "self_story"
+        val byUser = allRows.groupBy { it.userId }
+
+        val selfSlides = byUser[currentUid].orEmpty().mapNotNull { dto ->
+            val url = MediaUrls.publicUrl(dto.mediaUrl, "stories") ?: dto.mediaUrl.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            StorySlideUi(
+                id = dto.id,
+                mediaUrl = url,
+                isVideo = url.endsWith(".mp4", ignoreCase = true),
+                ageLabel = formatShortAge(dto.createdAt),
+            )
+        }
+
+        val groups = ArrayList<StoryAuthorGroupUi>()
+        if (selfSlides.isNotEmpty()) {
+            groups.add(
+                StoryAuthorGroupUi(
+                    userId = selfId,
+                    username = "Your story",
+                    avatarUrl = Mut2StartupCache.getCachedAvatarUrl(context),
+                    isSelf = true,
+                    slides = selfSlides,
+                )
+            )
+        }
+
+        val trayItems = ArrayList<Mut2StoryUi>()
+        trayItems.add(Mut2StoryUi(id = selfId, username = "Your story"))
+
+        for ((uid, userRows) in byUser) {
+            if (uid == currentUid) continue
+            val prof = profiles[uid]
+            val name = prof?.username?.takeIf { it.isNotBlank() } ?: "user"
+            val av = prof?.avatarPath?.takeUnless { Mut2StartupCache.isGooglePhoto(it) }?.let { MediaUrls.publicUrl(it, "avatars") }
+            val slides = userRows.mapNotNull { dto ->
+                val url = MediaUrls.publicUrl(dto.mediaUrl, "stories") ?: return@mapNotNull null
+                StorySlideUi(
+                    id = dto.id,
+                    mediaUrl = url,
+                    isVideo = url.endsWith(".mp4", ignoreCase = true),
+                    ageLabel = formatShortAge(dto.createdAt),
+                )
+            }
+            if (slides.isNotEmpty()) {
+                trayItems.add(Mut2StoryUi(id = uid, username = name))
+                groups.add(
+                    StoryAuthorGroupUi(
+                        userId = uid,
+                        username = name,
+                        avatarUrl = av,
+                        isSelf = false,
+                        slides = slides,
+                    )
+                )
+            }
+        }
+
+        _stories.value = trayItems
+        _storyGroups.value = groups
     }
 
     fun refreshStories() {
         viewModelScope.launch {
             val currentUid = storiesSource.currentUserId()
-            val selfItem = Mut2StoryUi(
-                id = currentUid ?: "self_story",
-                username = "Your story",
-            )
-            _stories.value = listOf(selfItem)
+            if (_stories.value.isEmpty()) {
+                _stories.value = listOf(Mut2StoryUi(id = currentUid ?: "self_story", username = "Your story"))
+            }
             try {
-                val firstPerAuthor = storiesSource.activeStories()
-                    .distinctBy { it.userId }
-                    .filter { it.userId != currentUid }
-                val names = storiesSource.profileUsernames(firstPerAuthor.map { it.userId })
-                val others = firstPerAuthor.map { story ->
-                    Mut2StoryUi(id = story.userId, username = names[story.userId].orEmpty())
-                }
-                _stories.value = listOf(selfItem) + others
+                val rows = withContext(Dispatchers.IO) { storiesSource.activeStories() }
+                val profs = withContext(Dispatchers.IO) { storiesSource.profilesByIds(rows.map { it.userId }) }
+                applyStoriesState(rows, profs)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
             }
         }
+    }
+
+    fun publishStory(
+        media: PickedStoryMedia,
+        @Suppress("UNUSED_PARAMETER") overlayText: String,
+        onDone: () -> Unit,
+    ) {
+        if (_storyPublishing.value) return
+        viewModelScope.launch {
+            _storyPublishing.value = true
+            try {
+                val stamp = System.currentTimeMillis()
+                val ext = if (media.isVideo) "mp4" else "jpg"
+                val cacheDir = File(context.cacheDir, "stories_cache").apply { mkdirs() }
+                val bytes = withContext(Dispatchers.IO) {
+                    if (media.isVideo) {
+                        context.contentResolver.openInputStream(media.uri)?.use { it.readBytes() } ?: error("Cannot read video")
+                    } else {
+                        encodeStoryJpeg(media.uri)
+                    }
+                }
+                val localFile = File(cacheDir, "story_$stamp.$ext").apply { writeBytes(bytes) }
+
+                val selfId = storiesSource.currentUserId() ?: "self_story"
+                val optimisticSlide = StorySlideUi(
+                    id = "local_$stamp",
+                    mediaUrl = localFile.absolutePath,
+                    isVideo = media.isVideo,
+                    ageLabel = "now",
+                )
+                val existingSelf = _storyGroups.value.firstOrNull { it.isSelf }
+                val updatedSelf = if (existingSelf != null) {
+                    existingSelf.copy(slides = existingSelf.slides + optimisticSlide)
+                } else {
+                    StoryAuthorGroupUi(
+                        userId = selfId,
+                        username = "Your story",
+                        avatarUrl = Mut2StartupCache.getCachedAvatarUrl(context),
+                        isSelf = true,
+                        slides = listOf(optimisticSlide),
+                    )
+                }
+                _storyGroups.value = listOf(updatedSelf) + _storyGroups.value.filterNot { it.isSelf }
+
+                withContext(Dispatchers.IO) {
+                    storiesSource.publishStory(bytes = bytes, isVideo = media.isVideo)
+                }
+                refreshStories()
+                _storyPublishing.value = false
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _storyPublishing.value = false
+                onDone()
+            }
+        }
+    }
+
+    private fun encodeStoryJpeg(uri: Uri): ByteArray {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val maxDim = maxOf(bounds.outWidth, bounds.outHeight, 1)
+        var sample = 1
+        while (maxDim / (sample * 2) >= 1080) sample *= 2
+        val bmp = resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: error("Cannot decode story image")
+        return ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 86, it) }.toByteArray()
     }
 
     fun loadCommentsForPost(postId: String) {
@@ -87,9 +239,7 @@ class FeedViewModel @Inject constructor(
                     val rawItems = commentsSource.fetchComments(postId = postId).items
                     val authorsByCommentId = rawItems.associate { it.id to (it.author?.username ?: "user") }
                     rawItems.map { dto ->
-                        dto.toCommentUiModel(
-                            parentAuthorName = dto.parentCommentId?.let { authorsByCommentId[it] }
-                        )
+                        dto.toCommentUiModel(parentAuthorName = dto.parentCommentId?.let { authorsByCommentId[it] })
                     }
                 }
                 _activeComments.value = orderThreadedComments(mapped)
@@ -103,53 +253,26 @@ class FeedViewModel @Inject constructor(
     }
 
     fun submitComment(
-        postId: String,
-        text: String,
-        justNowLabel: String,
-        gifUrl: String? = null,
-        parentCommentId: String? = null,
-        replyToUsername: String? = null,
-        selfUsername: String = "",
-        selfAvatarUrl: String? = null,
+        postId: String, text: String, justNowLabel: String,
+        gifUrl: String? = null, parentCommentId: String? = null, replyToUsername: String? = null,
+        selfUsername: String = "", selfAvatarUrl: String? = null,
     ) {
         val clean = text.trim()
         if (clean.isEmpty() && gifUrl.isNullOrBlank()) return
-
         val displayUser = selfUsername.ifBlank { "you" }
         val optimistic = CommentUiModel(
-            id = "local_${System.nanoTime()}",
-            username = displayUser,
-            avatarColor = Color(0xFF8B7CFF),
-            avatarUrl = selfAvatarUrl,
-            text = clean,
-            gifUrl = gifUrl,
-            parentCommentId = parentCommentId,
-            replyToUsername = replyToUsername,
-            age = justNowLabel,
-            likeCount = 0L,
+            id = "local_${System.nanoTime()}", username = displayUser, avatarColor = Color(0xFF8B7CFF),
+            avatarUrl = selfAvatarUrl, text = clean, gifUrl = gifUrl,
+            parentCommentId = parentCommentId, replyToUsername = replyToUsername, age = justNowLabel, likeCount = 0L,
         )
         _activeComments.value = orderThreadedComments(listOf(optimistic) + _activeComments.value)
-
         viewModelScope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
-                    commentsSource.postComment(
-                        postId = postId,
-                        content = clean,
-                        mediaUrl = gifUrl,
-                        parentCommentId = parentCommentId,
-                    )
+                    commentsSource.postComment(postId = postId, content = clean, mediaUrl = gifUrl, parentCommentId = parentCommentId)
                 }
                 val updated = _activeComments.value.map {
-                    if (it.id == optimistic.id) {
-                        saved.toCommentUiModel(
-                            fallbackUsername = displayUser,
-                            fallbackAvatarUrl = selfAvatarUrl,
-                            parentAuthorName = replyToUsername,
-                        )
-                    } else {
-                        it
-                    }
+                    if (it.id == optimistic.id) saved.toCommentUiModel(displayUser, selfAvatarUrl, replyToUsername) else it
                 }
                 _activeComments.value = orderThreadedComments(updated)
             } catch (e: CancellationException) {
@@ -161,15 +284,19 @@ class FeedViewModel @Inject constructor(
 
     fun onLikeToggle(postId: String, liked: Boolean) {
         viewModelScope.launch {
-            try {
-                interactions.setLiked(postId, liked)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
+            try { interactions.setLiked(postId, liked) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
         }
     }
 }
+
+private fun formatShortAge(iso: String): String = try {
+    val mins = ((System.currentTimeMillis() - OffsetDateTime.parse(iso).toInstant().toEpochMilli()) / 60_000L).coerceAtLeast(0L)
+    when {
+        mins < 1L -> "now"
+        mins < 60L -> "${mins}m"
+        else -> "${mins / 60L}h"
+    }
+} catch (_: Exception) { "now" }
 
 private fun orderThreadedComments(all: List<CommentUiModel>): List<CommentUiModel> {
     val topLevel = all.filter { it.parentCommentId == null }
@@ -178,73 +305,39 @@ private fun orderThreadedComments(all: List<CommentUiModel>): List<CommentUiMode
     val placed = HashSet<String>(all.size)
     for (parent in topLevel) {
         if (placed.add(parent.id)) result.add(parent)
-        val children = repliesByParent[parent.id].orEmpty().asReversed()
-        for (child in children) {
+        for (child in repliesByParent[parent.id].orEmpty().asReversed()) {
             if (placed.add(child.id)) result.add(child)
         }
     }
-    for (item in all) {
-        if (placed.add(item.id)) result.add(item)
-    }
+    for (item in all) if (placed.add(item.id)) result.add(item)
     return result
 }
 
 private fun CommentDto.toCommentUiModel(
-    fallbackUsername: String = "user",
-    fallbackAvatarUrl: String? = null,
-    parentAuthorName: String? = null,
+    fallbackUsername: String = "user", fallbackAvatarUrl: String? = null, parentAuthorName: String? = null,
 ): CommentUiModel {
     val name = author?.username?.takeIf { it.isNotBlank() } ?: fallbackUsername
-    val resolvedAvatar = MediaUrls.publicUrl(author?.avatarPath, "avatars") ?: fallbackAvatarUrl
+    val cleanAuthorPath = author?.avatarPath?.takeUnless { Mut2StartupCache.isGooglePhoto(it) }
+    val resolvedAvatar = MediaUrls.publicUrl(cleanAuthorPath, "avatars") ?: fallbackAvatarUrl
     val resolvedGif = mediaUrl?.takeIf { it.isNotBlank() }?.let { raw ->
-        if (raw.startsWith("http://") || raw.startsWith("https://")) raw
-        else MediaUrls.publicUrl(raw, "posts")
-    }
-    val ageLabel = try {
-        val mins = ((System.currentTimeMillis() - OffsetDateTime.parse(createdAt).toInstant().toEpochMilli()) / 60_000L).coerceAtLeast(0L)
-        when {
-            mins < 1L -> "now"
-            mins < 60L -> "${mins}m"
-            mins < 1440L -> "${mins / 60L}h"
-            mins < 10080L -> "${mins / 1440L}d"
-            else -> "${mins / 10080L}w"
-        }
-    } catch (_: Exception) {
-        "now"
+        if (raw.startsWith("http://") || raw.startsWith("https://")) raw else MediaUrls.publicUrl(raw, "posts")
     }
     return CommentUiModel(
-        id = id,
-        username = name,
-        avatarColor = colorFor(userId),
-        avatarUrl = resolvedAvatar,
-        text = content,
-        gifUrl = resolvedGif,
-        parentCommentId = parentCommentId,
-        replyToUsername = parentAuthorName,
-        age = ageLabel,
-        likeCount = (likesCount ?: 0).toLong(),
+        id = id, username = name, avatarColor = colorFor(userId), avatarUrl = resolvedAvatar,
+        text = content, gifUrl = resolvedGif, parentCommentId = parentCommentId,
+        replyToUsername = parentAuthorName, age = formatShortAge(createdAt), likeCount = (likesCount ?: 0).toLong(),
     )
 }
 
 private fun PostEntity.toFeedPostUiModel(): FeedPostUiModel = FeedPostUiModel(
-    id = id,
-    username = username,
-    avatarColor = colorFor(authorId),
-    avatarUrl = MediaUrls.publicUrl(avatarPath, "avatars"),
+    id = id, username = username, avatarColor = colorFor(authorId),
+    avatarUrl = avatarPath?.takeUnless { Mut2StartupCache.isGooglePhoto(it) }?.let { MediaUrls.publicUrl(it, "avatars") },
     mediaUrl = MediaUrls.publicUrl(mediaPath, "posts"),
-    audioLabel = audioLabel,
-    caption = caption,
+    audioLabel = audioLabel, caption = caption,
     ageMinutes = ((System.currentTimeMillis() - createdAtMillis) / 60_000L).coerceAtLeast(0L),
-    likeCount = likeCount.toLong(),
-    commentCount = commentCount.toLong(),
-    shareCount = shareCount.toLong(),
-    isLiked = likedByMe,
-    isBookmarked = bookmarkedByMe,
-    isPortrait = isPortrait,
-    isVideo = isVideo,
-    mediaStart = colorFor(id),
-    mediaEnd = colorFor(id.reversed()),
+    likeCount = likeCount.toLong(), commentCount = commentCount.toLong(), shareCount = shareCount.toLong(),
+    isLiked = likedByMe, isBookmarked = bookmarkedByMe, isPortrait = isPortrait, isVideo = isVideo,
+    mediaStart = colorFor(id), mediaEnd = colorFor(id.reversed()),
 )
 
-private fun colorFor(seed: String): Color =
-    Color(0xFF000000.toInt() or (seed.hashCode() and 0x00FFFFFF))
+private fun colorFor(seed: String): Color = Color(0xFF000000.toInt() or (seed.hashCode() and 0x00FFFFFF))

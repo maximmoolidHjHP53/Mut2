@@ -56,6 +56,7 @@ import androidx.core.content.ContextCompat
 import com.mut2.core.network.BuildConfig
 import com.mut2.core.sys.KeystoreCryptoManager
 import com.mut2.core.sys.NativeFilters
+import com.mut2.core.sys.RustCoreBridge
 import com.mut2.core.ui.R as CoreR
 import com.mut2.core.ui.components.Mut2ScreenScaffold
 import com.mut2.core.ui.cache.Mut2StartupCache

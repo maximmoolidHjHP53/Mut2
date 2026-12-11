@@ -20,11 +20,15 @@ fun HomeFeedRoute(
 ) {
     val posts = viewModel.posts.collectAsLazyPagingItems()
     val stories by viewModel.stories.collectAsState()
+    val storyGroups by viewModel.storyGroups.collectAsState()
+    val storyPublishing by viewModel.storyPublishing.collectAsState()
     val activeComments by viewModel.activeComments.collectAsState()
     val commentsLoading by viewModel.commentsLoading.collectAsState()
 
     HomeFeedScreen(
         stories = stories,
+        storyGroups = storyGroups,
+        storyPublishing = storyPublishing,
         posts = posts,
         activeComments = activeComments,
         commentsLoading = commentsLoading,
@@ -33,6 +37,7 @@ fun HomeFeedRoute(
         onNotificationsClick = onNotificationsClick,
         onLikeToggle = viewModel::onLikeToggle,
         onOpenComments = viewModel::loadCommentsForPost,
+        onPublishStory = { media, text, done -> viewModel.publishStory(media, text, done) },
         onSubmitComment = { postId, text, justNow, gifUrl, parentId, replyTo ->
             viewModel.submitComment(postId, text, justNow, gifUrl, parentId, replyTo, selfUsername, selfAvatarUrl)
         },

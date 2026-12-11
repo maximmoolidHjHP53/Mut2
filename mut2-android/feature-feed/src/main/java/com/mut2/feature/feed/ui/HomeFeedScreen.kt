@@ -1,32 +1,24 @@
 package com.mut2.feature.feed.ui
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.request.crossfade
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.crossfade
 import com.mut2.core.ui.R as CoreR
 import com.mut2.core.ui.components.Mut2ScreenScaffold
 import com.mut2.core.ui.components.Mut2StoriesTray
@@ -36,12 +28,14 @@ import com.mut2.core.ui.theme.Mut2Black
 import com.mut2.feature.feed.R
 import com.mut2.feature.feed.model.CommentUiModel
 import com.mut2.feature.feed.model.FeedPostUiModel
-import com.mut2.feature.feed.ui.components.Mut2CommentsBottomSheet
-import com.mut2.feature.feed.ui.components.Mut2PostCard
+import com.mut2.feature.feed.ui.components.*
+import java.io.File
 
 @Composable
 fun HomeFeedScreen(
     stories: List<Mut2StoryUi>,
+    storyGroups: List<StoryAuthorGroupUi>,
+    storyPublishing: Boolean,
     posts: LazyPagingItems<FeedPostUiModel>,
     activeComments: List<CommentUiModel>,
     commentsLoading: Boolean,
@@ -50,14 +44,47 @@ fun HomeFeedScreen(
     onNotificationsClick: () -> Unit,
     onLikeToggle: (String, Boolean) -> Unit,
     onOpenComments: (String) -> Unit,
+    onPublishStory: (PickedStoryMedia, String, () -> Unit) -> Unit,
     onSubmitComment: (String, String, String, String?, String?, String?) -> Unit,
     selfUsername: String = "",
     selfAvatarUrl: String? = null,
     modifier: Modifier = Modifier,
 ) {
     var activeCommentPostId by remember { mutableStateOf<String?>(null) }
+    var storyPickerOpen by remember { mutableStateOf(false) }
+    var editingStoryMedia by remember { mutableStateOf<PickedStoryMedia?>(null) }
+    var viewingStoryGroupIdx by remember { mutableStateOf<Int?>(null) }
+
     val justNowLabel = stringResource(R.string.time_just_now)
     val showEmpty = posts.itemCount == 0 && posts.loadState.refresh is LoadState.NotLoading
+    val selfHasStory = storyGroups.any { it.isSelf && it.slides.isNotEmpty() }
+
+    editingStoryMedia?.let { media ->
+        StoryEditorScreen(
+            media = media,
+            publishing = storyPublishing,
+            selfUsername = selfUsername,
+            selfAvatarUrl = selfAvatarUrl,
+            onClose = { editingStoryMedia = null },
+            onPublishStory = { picked, text ->
+                onPublishStory(picked, text) { editingStoryMedia = null }
+            },
+        )
+        return
+    }
+
+    viewingStoryGroupIdx?.let { startIdx ->
+        InstagramStoryViewerScreen(
+            groups = storyGroups,
+            initialAuthorIndex = startIdx,
+            onAddMoreStory = {
+                viewingStoryGroupIdx = null
+                storyPickerOpen = true
+            },
+            onClose = { viewingStoryGroupIdx = null },
+        )
+        return
+    }
 
     Mut2ScreenScaffold(
         modifier = modifier,
@@ -73,10 +100,13 @@ fun HomeFeedScreen(
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 item(key = "stories", contentType = "stories") {
                     val context = LocalContext.current
-                    val avatarReq = remember(selfAvatarUrl) {
-                        selfAvatarUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                    val avatarModel: Any? = selfAvatarUrl?.takeIf { it.isNotBlank() }?.let { path ->
+                        if (path.startsWith("/")) File(path) else path
+                    }
+                    val avatarReq = remember(avatarModel) {
+                        avatarModel?.let { src ->
                             ImageRequest.Builder(context)
-                                .data(url)
+                                .data(src)
                                 .size(180, 180)
                                 .allowHardware(true)
                                 .crossfade(false)
@@ -85,6 +115,7 @@ fun HomeFeedScreen(
                     }
                     Mut2StoriesTray(
                         stories = stories,
+                        selfHasStory = selfHasStory,
                         selfAvatar = {
                             if (avatarReq != null) {
                                 AsyncImage(
@@ -95,15 +126,30 @@ fun HomeFeedScreen(
                                 )
                             }
                         },
-                        onAddStoryClick = onCreateClick,
+                        otherAvatar = { item ->
+                            val group = storyGroups.firstOrNull { it.userId == item.id }
+                            val url = group?.avatarUrl
+                            if (!url.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = url,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        },
+                        onStoryClick = { _, story ->
+                            val idx = storyGroups.indexOfFirst { it.userId == story.id }
+                            if (idx >= 0) viewingStoryGroupIdx = idx
+                            else storyPickerOpen = true
+                        },
+                        onAddStoryClick = { storyPickerOpen = true },
                     )
                 }
                 if (showEmpty) {
                     item(key = "empty", contentType = "empty") {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 48.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -138,6 +184,16 @@ fun HomeFeedScreen(
                 }
             }
         }
+    }
+
+    if (storyPickerOpen) {
+        StoryCustomMediaPickerSheet(
+            onDismiss = { storyPickerOpen = false },
+            onMediaSelected = { picked ->
+                storyPickerOpen = false
+                editingStoryMedia = picked
+            },
+        )
     }
 
     activeCommentPostId?.let { postId ->

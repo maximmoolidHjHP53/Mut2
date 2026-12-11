@@ -117,17 +117,25 @@ fun InstagramProfileScreen(
 
             LazyVerticalGrid(columns = GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(1.5.dp), verticalArrangement = Arrangement.spacedBy(1.5.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
                 item(span = { GridItemSpan(3) }) {
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val bannerHeight = (maxWidth * 0.54f).coerceIn(195.dp, 280.dp)
+                    Box(modifier = Modifier.fillMaxWidth()) {
                         val bgModel: Any? = state.backgroundUrl?.let { if (it.startsWith("/")) File(it) else it }
                         if (bgModel != null) {
-                            Box(modifier = Modifier.fillMaxWidth().height(bannerHeight)) {
+                            Box(modifier = Modifier.matchParentSize()) {
                                 if (state.backgroundType == "video") LoopingProfileBackgroundVideo(bgModel, Modifier.fillMaxSize())
                                 else AsyncImage(
-                                    model = remember(bgModel) { ImageRequest.Builder(context).data(bgModel).size(900, 450).allowHardware(true).crossfade(false).build() },
+                                    model = remember(bgModel) { ImageRequest.Builder(context).data(bgModel).size(1080, 720).allowHardware(true).crossfade(false).build() },
                                     contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                                 )
-                                Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33000000), Color(0x88000000), Mut2Black))))
+                                Box(
+                                    modifier = Modifier.fillMaxSize().background(
+                                        Brush.verticalGradient(
+                                            0.0f to Color(0x44000000),
+                                            0.55f to Color(0x77000000),
+                                            0.88f to Color(0xDD000000),
+                                            1.0f to Mut2Black,
+                                        )
+                                    )
+                                )
                             }
                         }
 

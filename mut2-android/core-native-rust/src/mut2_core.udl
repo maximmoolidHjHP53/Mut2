@@ -1,3 +1,4 @@
 namespace mut2_core {
     sequence<string> dedupe_ids(sequence<string> ids);
+    sequence<string> filter_active_story_authors(sequence<string> author_ids, sequence<i64> expires_at_ms, i64 now_ms);
 };

@@ -2,18 +2,9 @@ package com.mut2.core.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,12 +29,14 @@ import com.mut2.core.ui.theme.Mut2TextStyles
 @Composable
 fun Mut2StoryRing(
     modifier: Modifier = Modifier,
+    hasActiveStory: Boolean = true,
     avatar: @Composable () -> Unit = {},
 ) {
-    val ringBrush = Brush.linearGradient(
-        colors = listOf(Mut2StoryRingStart, Mut2StoryRingMid, Mut2StoryRingEnd),
-    )
-    // 76dp outer = 2.5dp gradient stroke + 1.5dp gap + 68dp avatar + 1.5dp gap + 2.5dp stroke
+    val ringBrush = if (hasActiveStory) {
+        Brush.linearGradient(colors = listOf(Mut2StoryRingStart, Mut2StoryRingMid, Mut2StoryRingEnd))
+    } else {
+        Brush.linearGradient(colors = listOf(Color(0xFF2C2C2E), Color(0xFF2C2C2E)))
+    }
     Box(
         modifier = modifier
             .size(Mut2Dimens.StoryRingSize)
@@ -61,7 +54,10 @@ fun Mut2StoryRing(
 fun Mut2StoriesTray(
     stories: List<Mut2StoryUi>,
     modifier: Modifier = Modifier,
+    selfHasStory: Boolean = false,
     selfAvatar: @Composable () -> Unit = {},
+    otherAvatar: @Composable (Mut2StoryUi) -> Unit = {},
+    onStoryClick: (index: Int, story: Mut2StoryUi) -> Unit = { _, _ -> },
     onAddStoryClick: () -> Unit = {},
 ) {
     LazyRow(
@@ -71,18 +67,22 @@ fun Mut2StoriesTray(
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(Mut2Dimens.StoriesItemSpacing),
     ) {
-        items(items = stories, key = { it.id }) { story ->
-            val isSelf = story.username == "Your story"
+        itemsIndexed(items = stories, key = { _, item -> item.id }) { index, story ->
+            val isSelf = index == 0 && story.username == "Your story"
             Column(
                 modifier = Modifier
                     .width(Mut2Dimens.StoryRingSize)
-                    .clickable(enabled = isSelf, onClick = onAddStoryClick),
+                    .clickable {
+                        if (isSelf && !selfHasStory) onAddStoryClick()
+                        else onStoryClick(index, story)
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(modifier = Modifier.size(Mut2Dimens.StoryRingSize)) {
                     Mut2StoryRing(
+                        hasActiveStory = if (isSelf) selfHasStory else true,
                         avatar = {
-                            if (isSelf) selfAvatar()
+                            if (isSelf) selfAvatar() else otherAvatar(story)
                         }
                     )
                     if (isSelf) {
@@ -92,7 +92,8 @@ fun Mut2StoriesTray(
                                 .size(22.dp)
                                 .background(Mut2Background, CircleShape)
                                 .padding(2.dp)
-                                .background(Color(0xFF0095F6), CircleShape),
+                                .background(Color(0xFF0095F6), CircleShape)
+                                .clickable(onClick = onAddStoryClick),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
