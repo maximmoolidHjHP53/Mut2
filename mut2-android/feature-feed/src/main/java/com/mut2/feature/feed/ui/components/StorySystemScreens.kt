@@ -410,18 +410,20 @@ fun InstagramStoryViewerScreen(
         }
     }
 
-    // Photo timer (5000ms); videos drive progress directly from exact MediaPlayer duration
-    LaunchedEffect(groupIndex, slideIndex, isPaused, currentSlide.isVideo) {
+    // Smooth 60fps photo timer (5000ms); videos drive progress from MediaPlayer
+    LaunchedEffect(groupIndex, slideIndex, currentSlide.id, currentSlide.isVideo) {
         if (currentSlide.isVideo) return@LaunchedEffect
         val totalMs = 5000L
-        val tickMs = 30L
-        while (slideProgress < 1f) {
+        val tickMs = 16L
+        var elapsed = 0L
+        while (elapsed < totalMs) {
             delay(tickMs)
             if (!isPaused) {
-                slideProgress = (slideProgress + tickMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+                elapsed += tickMs
+                slideProgress = (elapsed.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
             }
         }
-        if (slideProgress >= 1f) goNext()
+        goNext()
     }
 
     Box(
@@ -605,8 +607,20 @@ private fun StoryVideoSurface(
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                             val mp = MediaPlayer().also { player = it }
+                            var prepared = false
                             runCatching {
-                                if (source is Uri) mp.setDataSource(ctx, source) else mp.setDataSource(source.toString())
+                                when (source) {
+                                    is Uri -> mp.setDataSource(ctx, source)
+                                    is File -> mp.setDataSource(source.absolutePath)
+                                    else -> {
+                                        val s = source.toString()
+                                        if (s.startsWith("http://") || s.startsWith("https://")) {
+                                            mp.setDataSource(ctx, Uri.parse(s))
+                                        } else {
+                                            mp.setDataSource(s)
+                                        }
+                                    }
+                                }
                                 mp.setSurface(Surface(st))
                                 mp.isLooping = looping
                                 mp.setOnVideoSizeChangedListener { _, vw, vh ->
@@ -619,11 +633,13 @@ private fun StoryVideoSurface(
                                     }
                                 }
                                 mp.setOnPreparedListener { ready ->
+                                    prepared = true
                                     ready.isLooping = looping
                                     if (!paused) ready.start()
                                 }
+                                mp.setOnErrorListener { _, _, _ -> true }
                                 mp.setOnCompletionListener {
-                                    if (!looping) onCompleted()
+                                    if (prepared && !looping) onCompleted()
                                 }
                                 mp.prepareAsync()
                             }

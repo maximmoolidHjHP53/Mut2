@@ -143,7 +143,7 @@ class ProfileViewModel @Inject constructor(
 
                 val userHighlights = withContext(Dispatchers.IO) {
                     runCatching {
-                        supabase.from("highlights").select(Columns.list("id", "title", "cover_image_url")) {
+                        supabase.from("highlights").select(Columns.list("id", "title")) {
                             filter { eq("user_id", uid) }
                         }.decodeList<HighlightRow>()
                     }.getOrDefault(emptyList())

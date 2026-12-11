@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil3.compose.AsyncImage
+import java.io.File
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
@@ -583,9 +584,10 @@ private fun AvatarBadge(
 ) {
     val context = LocalContext.current
     val req = remember(imageUrl) {
-        imageUrl?.let { url ->
+        imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            val model: Any = if (url.startsWith("/")) File(url) else url
             ImageRequest.Builder(context)
-                .data(url)
+                .data(model)
                 .size(120, 120)
                 .allowHardware(true)
                 .crossfade(false)

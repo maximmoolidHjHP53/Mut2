@@ -50,6 +50,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import coil3.compose.AsyncImage
+import java.io.File
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
@@ -187,9 +188,10 @@ private fun Mut2BottomBar(
 ) {
     val context = LocalContext.current
     val avatarRequest = remember(avatarUrl) {
-        avatarUrl?.let { url ->
+        avatarUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            val model: Any = if (url.startsWith("/")) File(url) else url
             ImageRequest.Builder(context)
-                .data(url)
+                .data(model)
                 .size(96, 96)
                 .allowHardware(true)
                 .crossfade(false)
