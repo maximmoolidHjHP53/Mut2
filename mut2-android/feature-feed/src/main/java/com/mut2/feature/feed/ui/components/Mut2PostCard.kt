@@ -745,3 +745,5 @@ private fun relativeTime(ageMinutes: Long): String = when {
         pluralStringResource(R.plurals.time_days_ago, days, days)
     }
 }
+
+}
