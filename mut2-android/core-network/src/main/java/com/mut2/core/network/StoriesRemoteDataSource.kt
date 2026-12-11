@@ -8,7 +8,12 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.storage.storage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -87,6 +92,31 @@ class StoriesRemoteDataSource @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true }
 
     fun currentUserId(): String? = supabase.auth.currentUserOrNull()?.id
+
+    fun realtimePostsFlow(): Flow<Unit> = flow {
+        val ch = supabase.channel("mut2-posts-rt-${System.nanoTime()}")
+        try {
+            ch.subscribe()
+            ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+                table = "posts"
+            }.collect { emit(Unit) }
+        } finally {
+            runCatching { ch.unsubscribe() }
+        }
+    }
+
+    fun realtimeStoriesFlow(): Flow<Unit> = flow {
+        val ch = supabase.channel("mut2-stories-rt-${System.nanoTime()}")
+        try {
+            ch.subscribe()
+            ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+                table = "stories"
+            }.collect { emit(Unit) }
+        } finally {
+            runCatching { ch.unsubscribe() }
+        }
+    }
+
 
     private fun userPrefs() = context.applicationContext.getSharedPreferences(
         "mut2_stories_cache_${currentUserId() ?: "anon"}",
