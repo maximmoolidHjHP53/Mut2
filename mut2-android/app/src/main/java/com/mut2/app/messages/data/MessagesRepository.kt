@@ -6,7 +6,6 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.decodeRecord
-import io.github.jan.supabase.realtime.filter.FilterOperator
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.storage.storage
@@ -174,11 +173,13 @@ class MessagesRepository @Inject constructor(private val supabase: SupabaseClien
         val channel = supabase.realtime.channel(name)
         val inserts = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
             table = "conversation_messages"
-            if (convId != null) filter("conversation_id", FilterOperator.EQ, convId)
         }
         channel.subscribe()
         try {
-            inserts.collect { emit(it.decodeRecord<MessageRow>()) }
+            inserts.collect { action ->
+                val msg = action.decodeRecord<MessageRow>()
+                if (convId == null || msg.conversationId == convId) emit(msg)
+            }
         } finally {
             withContext(NonCancellable) { supabase.realtime.removeChannel(channel) }
         }
