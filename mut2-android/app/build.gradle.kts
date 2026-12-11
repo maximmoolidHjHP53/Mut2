@@ -6,8 +6,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// CI decodes the release keystore into app/mut2-release.jks.
-// Local builds have no keystore, so they fall back to the default debug signing.
 val releaseKeystore = file("mut2-release.jks")
 val hasReleaseKeystore = releaseKeystore.exists()
 
@@ -39,8 +37,6 @@ android {
             if (hasReleaseKeystore) signingConfig = signingConfigs.getByName("mut2")
         }
         release {
-            // R8 full mode is the AGP 8+ default. Shrinking plus the baseline profile
-            // lets Compose run AOT-compiled on the device instead of interpreted.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -63,8 +59,9 @@ android {
     buildFeatures {
         compose = true
     }
+}
 
-    implementation("io.coil-kt.coil3:coil-gif:3.0.4")
+dependencies {
     implementation(project(":core-network"))
     implementation(project(":core-database"))
     implementation(project(":core-ui"))
@@ -87,18 +84,14 @@ android {
     implementation("androidx.compose.material3:material3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // Ships the baseline profile so the first launch and scrolling use AOT-compiled code.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
-    // Coil 3 for real post images and avatars. The OkHttp fetcher does the network calls.
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
+    implementation("io.coil-kt.coil3:coil-gif:3.0.4")
 
     implementation("com.google.android.gms:play-services-location:21.3.0")
-}
 
-// Supabase types used by the messages feature
-dependencies {
     implementation(platform("io.github.jan-tennert.supabase:bom:3.0.2"))
     implementation("io.github.jan-tennert.supabase:auth-kt")
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
