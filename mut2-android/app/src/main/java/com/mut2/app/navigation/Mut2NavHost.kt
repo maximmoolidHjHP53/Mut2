@@ -1,5 +1,6 @@
 package com.mut2.app.navigation
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -100,8 +101,11 @@ private fun hasGalleryPermissions(context: Context): Boolean =
 fun Mut2App(
     authViewModel: com.mut2.feature.auth.viewmodel.AuthViewModel = hiltViewModel(),
 ) {
-    val activeUid = remember(authViewModel) {
-        com.mut2.feature.auth.data.AuthSessionTracker.currentUid()
+    val activeUid by com.mut2.feature.auth.data.AuthSessionTracker.uid.collectAsState()
+    SideEffect {
+        com.mut2.feature.auth.data.AuthSessionTracker.onSessionChanged(
+            com.mut2.feature.auth.data.AuthSessionTracker.currentUid()
+        )
     }
     val profileViewModel: ProfileViewModel = hiltViewModel(key = "profile_$activeUid")
     val feedViewModel: FeedViewModel = hiltViewModel(key = "feed_$activeUid")

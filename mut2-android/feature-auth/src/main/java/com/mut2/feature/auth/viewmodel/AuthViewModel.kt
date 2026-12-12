@@ -268,6 +268,7 @@ class AuthViewModel @Inject constructor(
     fun signOut() {
         viewModelScope.launch {
             runCatching { repository.signOut() }
+            com.mut2.feature.auth.data.AuthSessionTracker.onSessionChanged("")
             _gate.value = Gate.SignedOut
         }
     }

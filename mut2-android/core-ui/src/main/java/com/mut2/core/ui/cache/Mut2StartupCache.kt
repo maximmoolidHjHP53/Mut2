@@ -35,7 +35,7 @@ object Mut2StartupCache {
     }
 
     private fun prefix(context: Context, uid: String?): String {
-        val id = uid ?: context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ACTIVE_UID, null)
+        val id = uid
         return if (id.isNullOrBlank()) "anon_" else "${id}_"
     }
 
