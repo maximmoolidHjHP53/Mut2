@@ -1,5 +1,11 @@
 package com.mut2.app.messages.ui
 
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.LaunchedEffect
 import android.Manifest
 import android.annotation.SuppressLint
@@ -312,21 +318,29 @@ fun MessagesScreen(
     }
 
     actionFor?.let { row ->
-        ModalBottomSheet(onDismissRequest = { actionFor = null }, containerColor = Color(0xFF1C1C1E)) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+        ModalBottomSheet(
+            onDismissRequest = { actionFor = null },
+            containerColor = Color(0xFF1C1C1E),
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
                 if (row.status == "request" && row.requestedBy != vm.meId) {
-                    ActionRow(stringResource(R.string.action_accept)) { vm.accept(row); actionFor = null }
+                    IgSheetRow(stringResource(R.string.action_accept)) { vm.accept(row); actionFor = null }
+                    IgSheetDivider()
                 }
-                ActionRow(stringResource(if (row.pinned) R.string.action_unpin else R.string.action_pin)) {
+                IgSheetRow(stringResource(if (row.pinned) R.string.action_unpin else R.string.action_pin)) {
                     vm.setFlags(row, pinned = !row.pinned); actionFor = null
                 }
-                ActionRow(stringResource(if (row.muted) R.string.action_unmute else R.string.action_mute)) {
+                IgSheetDivider()
+                IgSheetRow(stringResource(if (row.muted) R.string.action_unmute else R.string.action_mute)) {
                     vm.setFlags(row, muted = !row.muted); actionFor = null
                 }
-                ActionRow(stringResource(R.string.action_unread)) {
+                IgSheetDivider()
+                IgSheetRow(stringResource(R.string.action_unread)) {
                     vm.setFlags(row, unread = true); actionFor = null
                 }
-                ActionRow(stringResource(R.string.action_delete), danger = true) {
+                IgSheetDivider()
+                IgSheetRow(stringResource(R.string.action_delete), danger = true) {
                     vm.setFlags(row, hidden = true); actionFor = null
                 }
             }
@@ -817,4 +831,19 @@ private fun ActionRow(label: String, danger: Boolean = false, onClick: () -> Uni
 @SuppressLint("MissingPermission")
 private suspend fun currentLocation(context: Context): Location? = withContext(Dispatchers.IO) {
     runCatching { Tasks.await(LocationServices.getFusedLocationProviderClient(context).lastLocation) }.getOrNull()
+}
+
+@Composable
+private fun IgSheetRow(label: String, danger: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onClick).padding(horizontal = 20.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(label, color = if (danger) Color(0xFFFF453A) else Color.White, fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun IgSheetDivider() {
+    HorizontalDivider(thickness = 0.5.dp, color = Color(0xFF38383A))
 }

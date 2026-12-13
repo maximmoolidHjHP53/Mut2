@@ -1,5 +1,12 @@
 package com.mut2.app.messages.ui
 
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Arrangement
@@ -161,39 +168,47 @@ fun ConversationScreen(
     }
 
     selectedMsg?.let { msg ->
-        ModalBottomSheet(onDismissRequest = { selectedMsg = null }, containerColor = Color(0xFF1C1C1E)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ModalBottomSheet(
+            onDismissRequest = { selectedMsg = null },
+            containerColor = Color(0xFF1C1C1E),
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 28.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(PillSurface).padding(vertical = 10.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xFF2C2C2E)).padding(horizontal = 6.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     QuickReactions.forEach { emoji ->
-                        Text(
-                            text = emoji,
-                            fontSize = 24.sp,
-                            modifier = Modifier.clickable {
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape).clickable {
                                 vm.sendReaction(emoji, msg)
                                 selectedMsg = null
                             },
-                        )
-                    }
-                }
-                SheetAction("Reply") { replyingTo = msg; selectedMsg = null }
-                if (!msg.body.isNullOrBlank()) {
-                    SheetAction("Copy") {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("msg", msg.body))
-                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
-                        selectedMsg = null
-                    }
-                }
-                if (msg.senderId == vm.meId && !msg.id.startsWith("local-")) {
-                    SheetAction("Unsend", danger = true) {
-                        vm.deleteMessage(msg)
-                        selectedMsg = null
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(emoji, fontSize = 26.sp)
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF2C2C2E))) {
+                    MsgSheetRow("Reply") { replyingTo = msg; selectedMsg = null }
+                    if (!msg.body.isNullOrBlank()) {
+                        MsgSheetDivider()
+                        MsgSheetRow("Copy") {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("msg", msg.body.orEmpty()))
+                            selectedMsg = null
+                        }
+                    }
+                    if (msg.senderId == vm.meId) {
+                        MsgSheetDivider()
+                        MsgSheetRow("Unsend", danger = true) {
+                            vm.deleteMessage(msg)
+                            selectedMsg = null
+                        }
+                    }
+                }
             }
         }
     }
@@ -355,7 +370,7 @@ private fun InstagramComposer(
             )
         }
         if (value.isBlank()) {
-            TextButton(onClick = onMedia, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("🖼", fontSize = 19.sp) }
+            IconButton(onClick = onMedia) { Icon(painterResource(CoreR.drawable.ic_mut2_media), null, tint = Color.White, modifier = Modifier.size(24.dp)) }
             TextButton(onClick = onGif, contentPadding = PaddingValues(horizontal = 6.dp)) {
                 Text("GIF", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
@@ -443,4 +458,19 @@ private fun SayHiEmpty(avatar: String?, name: String, modifier: Modifier = Modif
         Spacer(Modifier.height(6.dp))
         Text("You follow each other. Send the first message.", color = Color(0xFF8E8E8E), fontSize = 13.sp)
     }
+}
+
+@Composable
+private fun MsgSheetRow(label: String, danger: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(52.dp).clickable(onClick = onClick).padding(horizontal = 18.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(label, color = if (danger) Color(0xFFFF453A) else Color.White, fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun MsgSheetDivider() {
+    HorizontalDivider(thickness = 0.5.dp, color = Color(0xFF3A3A3C))
 }
