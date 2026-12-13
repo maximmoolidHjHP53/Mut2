@@ -29,7 +29,9 @@ object SupabaseModule {
             supabaseUrl = BuildConfig.SUPABASE_URL,
             supabaseKey = BuildConfig.SUPABASE_ANON_KEY,
         ) {
-            install(Auth)
+            install(Auth) {
+                sessionManager = SessionStore.manager()
+            }
             install(Postgrest)
             install(Storage)
             install(Realtime)

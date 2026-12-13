@@ -18,6 +18,7 @@ class Mut2Application : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         Mut2StartupCache.markProcessStart()
         com.mut2.feature.auth.data.AuthSessionTracker.appContext = this
+        com.mut2.core.network.SessionStore.appContext = this
         CrashVault.install(this)
         super.onCreate()
 

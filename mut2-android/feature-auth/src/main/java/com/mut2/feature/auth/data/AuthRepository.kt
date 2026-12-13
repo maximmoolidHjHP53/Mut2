@@ -210,6 +210,6 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun signOut() {
-        supabase.auth.signOut()
+        com.mut2.core.network.AccountSession.logoutCurrent(supabase)
     }
 }

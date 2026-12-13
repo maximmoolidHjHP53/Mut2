@@ -467,9 +467,8 @@ class ProfileViewModel @Inject constructor(
                         }) { filter { eq("id", uid) } }
                     }
                 }
-                runCatching { supabase.auth.signOut() }
-                runCatching { context.deleteDatabase("mut2.db") }
             }
+            com.mut2.core.network.AccountSession.logoutCurrent(supabase)
             Mut2StartupCache.clear(context)
             _state.value = ProfileUiState(loading = false, loggingOut = false, isOnline = false)
             onComplete()
