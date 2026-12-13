@@ -120,6 +120,7 @@ class ConversationViewModel @Inject constructor(
         _messages.update { it + local }
         viewModelScope.launch {
             val sent = runCatching { repo.send(peerId, clientId, kind, body, mediaUrl, thumb) }
+            sent.exceptionOrNull()?.let { _error.value = "Send failed: ${it.javaClass.simpleName}: ${it.message?.take(200)}" }
             _messages.update { list ->
                 list.map { m ->
                     if (m.clientId != clientId) m
