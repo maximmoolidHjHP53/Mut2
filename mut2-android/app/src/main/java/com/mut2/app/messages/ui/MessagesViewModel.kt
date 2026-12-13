@@ -83,9 +83,13 @@ class MessagesViewModel @Inject constructor(
         }
     }
 
+    /** Rows for mutual follows with no chat yet get a conversation created on first action. */
+    private suspend fun convIdFor(row: InboxRow): String =
+        if (row.id.startsWith("peer-")) repo.ensureConversation(row.peerId) else row.id
+
     fun accept(row: InboxRow) {
         viewModelScope.launch {
-            runCatching { repo.acceptRequest(row.id) }
+            runCatching { repo.acceptRequest(convIdFor(row)) }
             cache.clear()
             loadedAt.clear()
             refresh(force = true)
@@ -111,7 +115,7 @@ class MessagesViewModel @Inject constructor(
                 .sortedWith(compareByDescending<InboxRow> { it.pinned }.thenByDescending { it.lastAt.orEmpty() })
         }
         viewModelScope.launch {
-            runCatching { repo.setFlags(row.id, pinned, muted, unread, hidden) }
+            runCatching { repo.setFlags(convIdFor(row), pinned, muted, unread, hidden) }
         }
     }
 
@@ -132,7 +136,10 @@ class MessagesViewModel @Inject constructor(
 
     fun follow(userId: String) {
         _followedIds.update { it + userId }
-        viewModelScope.launch { runCatching { repo.followUser(userId) } }
+        viewModelScope.launch {
+            runCatching { repo.followUser(userId) }
+                .onFailure { _followedIds.update { s -> s - userId } }
+        }
     }
 
     suspend fun nearbyBarangays(lat: Double, lng: Double): List<Barangay> =

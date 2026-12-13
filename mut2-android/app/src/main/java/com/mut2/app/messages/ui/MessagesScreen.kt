@@ -1,5 +1,6 @@
 package com.mut2.app.messages.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -107,6 +108,7 @@ fun MessagesScreen(
     val suggestions by vm.suggestions.collectAsState()
     val searchResults by vm.searchResults.collectAsState()
     val followedIds by vm.followedIds.collectAsState()
+    LaunchedEffect(Unit) { vm.refresh(force = true) }
 
     var actionFor by remember { mutableStateOf<InboxRow?>(null) }
     var editingNote by rememberSaveable { mutableStateOf(false) }
@@ -365,7 +367,7 @@ private fun InboxItem(row: InboxRow, modifier: Modifier) {
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                row.lastMessage?.takeIf { it.isNotBlank() } ?: "Sent",
+                row.lastMessage?.takeIf { it.isNotBlank() } ?: "Say hi 🖐️",
                 color = if (row.unread) Color.White else MutedGray,
                 fontWeight = if (row.unread) FontWeight.SemiBold else FontWeight.Normal,
                 fontSize = 13.sp,

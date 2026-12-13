@@ -61,6 +61,9 @@ class FollowRemoteDataSource @Inject constructor(
         val following = rows.filter { it.followerId == uid }.map { it.followingId }.toSet()
         val followers = rows.filter { it.followingId == uid }.map { it.followerId }.toSet()
 
+        if (FollowWriteQueue.anyPending()) {
+            return FollowGraphSnapshot(uid, prefs().getStringSet("following_ids", emptySet()).orEmpty(), followers)
+        }
         prefs().edit()
             .putStringSet("following_ids", following)
             .putStringSet("follower_ids", followers)
@@ -70,6 +73,11 @@ class FollowRemoteDataSource @Inject constructor(
     }
 
     suspend fun setFollowing(targetUserId: String, follow: Boolean) {
+        FollowWriteQueue.lockFor(targetUserId).lock()
+        try { setFollowingUnlocked(targetUserId, follow) } finally { FollowWriteQueue.lockFor(targetUserId).unlock() }
+    }
+
+    private suspend fun setFollowingUnlocked(targetUserId: String, follow: Boolean) {
         val uid = currentUserId() ?: error("Not signed in")
         if (targetUserId.isBlank() || targetUserId == uid) return
 

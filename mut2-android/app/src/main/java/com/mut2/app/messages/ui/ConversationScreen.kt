@@ -1,5 +1,12 @@
 package com.mut2.app.messages.ui
 
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -89,7 +96,13 @@ fun ConversationScreen(
             onProfileClick = { header?.peerId?.let(onOpenProfile) },
         )
 
-        LazyColumn(
+        if (messages.isEmpty()) {
+            SayHiEmpty(
+                avatar = header?.peerAvatarUrl,
+                name = header?.peerUsername.orEmpty(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        } else LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             reverseLayout = true,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -411,5 +424,23 @@ private fun GifSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun SayHiEmpty(avatar: String?, name: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        AvatarCircle(url = avatar, size = 88.dp)
+        Spacer(Modifier.height(12.dp))
+        Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Spacer(Modifier.height(16.dp))
+        Text("Say hi 🖐️", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Spacer(Modifier.height(6.dp))
+        Text("You follow each other. Send the first message.", color = Color(0xFF8E8E8E), fontSize = 13.sp)
     }
 }

@@ -1,5 +1,6 @@
 package com.mut2.feature.feed.viewmodel
 
+import com.mut2.core.network.FollowWriteQueue
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -81,6 +82,28 @@ class FeedViewModel @Inject constructor(
     }
 
     fun toggleFollowUser(targetUserId: String, follow: Boolean, onSynced: () -> Unit = {}) {
+        // A change for this user is still saving: ignore the tap so writes can't race
+        if (com.mut2.core.network.FollowWriteQueue.lockFor(targetUserId).isLocked) return
+        val prev = _followGraph.value
+        val nextFollowing = if (follow) prev.followingIds + targetUserId else prev.followingIds - targetUserId
+        _followGraph.value = prev.copy(followingIds = nextFollowing)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { followSource.setFollowing(targetUserId, follow) }
+                refreshStories()
+                onSynced()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Undo only this user's change, keep everything else as it is
+                val now = _followGraph.value
+                val rolled = if (follow) now.followingIds - targetUserId else now.followingIds + targetUserId
+                _followGraph.value = now.copy(followingIds = rolled)
+            }
+        }
+    }
+
+    private fun toggleFollowUserLegacy(targetUserId: String, follow: Boolean, onSynced: () -> Unit = {}) {
         val prev = _followGraph.value
         val nextFollowing = if (follow) prev.followingIds + targetUserId else prev.followingIds - targetUserId
         _followGraph.value = prev.copy(followingIds = nextFollowing)
