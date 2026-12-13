@@ -187,7 +187,7 @@ fun MessagesScreen(
             )
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { searching = true; vm.searchPeople("") }) {
-                Icon(painterResource(CoreR.drawable.ic_mut2_plus), null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(painterResource(CoreR.drawable.ic_mut2_compose), null, tint = Color.White, modifier = Modifier.size(24.dp))
             }
         }
 
@@ -325,22 +325,24 @@ fun MessagesScreen(
         ) {
             Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
                 if (row.status == "request" && row.requestedBy != vm.meId) {
-                    IgSheetRow(stringResource(R.string.action_accept)) { vm.accept(row); actionFor = null }
+                    IgSheetRow(stringResource(R.string.action_accept), null) { vm.accept(row); actionFor = null }
                     IgSheetDivider()
                 }
-                IgSheetRow(stringResource(if (row.pinned) R.string.action_unpin else R.string.action_pin)) {
-                    vm.setFlags(row, pinned = !row.pinned); actionFor = null
-                }
+                IgSheetRow(
+                    stringResource(if (row.pinned) R.string.action_unpin else R.string.action_pin),
+                    CoreR.drawable.ic_mut2_pin,
+                ) { vm.setFlags(row, pinned = !row.pinned); actionFor = null }
                 IgSheetDivider()
-                IgSheetRow(stringResource(if (row.muted) R.string.action_unmute else R.string.action_mute)) {
-                    vm.setFlags(row, muted = !row.muted); actionFor = null
-                }
+                IgSheetRow(
+                    stringResource(if (row.muted) R.string.action_unmute else R.string.action_mute),
+                    CoreR.drawable.ic_mut2_mute,
+                ) { vm.setFlags(row, muted = !row.muted); actionFor = null }
                 IgSheetDivider()
-                IgSheetRow(stringResource(R.string.action_unread)) {
+                IgSheetRow(stringResource(R.string.action_unread), CoreR.drawable.ic_mut2_unread) {
                     vm.setFlags(row, unread = true); actionFor = null
                 }
                 IgSheetDivider()
-                IgSheetRow(stringResource(R.string.action_delete), danger = true) {
+                IgSheetRow(stringResource(R.string.action_delete), CoreR.drawable.ic_mut2_trash, danger = true) {
                     vm.setFlags(row, hidden = true); actionFor = null
                 }
             }
@@ -834,12 +836,19 @@ private suspend fun currentLocation(context: Context): Location? = withContext(D
 }
 
 @Composable
-private fun IgSheetRow(label: String, danger: Boolean = false, onClick: () -> Unit) {
-    Box(
+private fun IgSheetRow(label: String, iconRes: Int?, danger: Boolean = false, onClick: () -> Unit) {
+    val tint = if (danger) Color(0xFFFF453A) else Color.White
+    Row(
         Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onClick).padding(horizontal = 20.dp),
-        contentAlignment = Alignment.CenterStart,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = if (danger) Color(0xFFFF453A) else Color.White, fontSize = 16.sp)
+        if (iconRes != null) {
+            Icon(painterResource(iconRes), null, tint = tint, modifier = Modifier.size(22.dp))
+        } else {
+            Spacer(Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(16.dp))
+        Text(label, color = tint, fontSize = 16.sp)
     }
 }
 

@@ -1,5 +1,9 @@
 package com.mut2.app.messages.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
@@ -192,10 +196,10 @@ fun ConversationScreen(
                 }
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF2C2C2E))) {
-                    MsgSheetRow("Reply") { replyingTo = msg; selectedMsg = null }
+                    MsgSheetRow("Reply", CoreR.drawable.ic_mut2_reply) { replyingTo = msg; selectedMsg = null }
                     if (!msg.body.isNullOrBlank()) {
                         MsgSheetDivider()
-                        MsgSheetRow("Copy") {
+                        MsgSheetRow("Copy", CoreR.drawable.ic_mut2_copy) {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("msg", msg.body.orEmpty()))
                             selectedMsg = null
@@ -203,7 +207,7 @@ fun ConversationScreen(
                     }
                     if (msg.senderId == vm.meId) {
                         MsgSheetDivider()
-                        MsgSheetRow("Unsend", danger = true) {
+                        MsgSheetRow("Unsend", CoreR.drawable.ic_mut2_trash, danger = true) {
                             vm.deleteMessage(msg)
                             selectedMsg = null
                         }
@@ -233,20 +237,43 @@ private fun SheetAction(label: String, danger: Boolean = false, onClick: () -> U
 
 @Composable
 private fun ChatHeader(header: PeerHeader?, onBack: () -> Unit, onProfileClick: () -> Unit) {
+    val ctx = LocalContext.current
     Row(
-        Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp),
+        Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
             Icon(painterResource(CoreR.drawable.ic_mut2_back), null, tint = Color.White, modifier = Modifier.size(22.dp))
         }
         Row(Modifier.weight(1f).clickable(onClick = onProfileClick), verticalAlignment = Alignment.CenterVertically) {
-            AvatarCircle(header?.peerAvatarUrl, 36.dp, header?.peerUsername?.firstOrNull()?.toString() ?: "U")
-            Spacer(Modifier.width(10.dp))
+            AvatarCircle(header?.peerAvatarUrl, 32.dp, header?.peerUsername?.firstOrNull()?.toString() ?: "U")
+            Spacer(Modifier.width(8.dp))
             Column {
-                Text(header?.peerUsername.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("@${header?.peerUsername.orEmpty()}", color = Color(0xFFA8A8A8), fontSize = 12.sp, maxLines = 1)
+                Text(
+                    header?.peerUsername.orEmpty(),
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "@${header?.peerUsername.orEmpty()}",
+                    color = Color(0xFF8E8E8E),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
+        IconButton(onClick = { Toast.makeText(ctx, "Calls are not available yet", Toast.LENGTH_SHORT).show() }) {
+            Icon(painterResource(CoreR.drawable.ic_mut2_phone), null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        IconButton(onClick = { Toast.makeText(ctx, "Video calls are not available yet", Toast.LENGTH_SHORT).show() }) {
+            Icon(painterResource(CoreR.drawable.ic_mut2_video), null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        IconButton(onClick = onProfileClick) {
+            Icon(painterResource(CoreR.drawable.ic_mut2_info), null, tint = Color.White, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -340,47 +367,58 @@ private fun InstagramComposer(
     onMedia: () -> Unit,
     onGif: () -> Unit,
 ) {
+    val hasText = value.isNotBlank()
     Row(
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(PillSurface)
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier.size(36.dp).clip(CircleShape).background(IgBlue).clickable(onClick = onMedia),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("📷", fontSize = 16.sp)
+        if (!hasText) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(IgBlue),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(CoreR.drawable.ic_mut2_camera), null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(8.dp))
         }
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(stringResource(R.string.message_placeholder), color = Color(0xFFA8A8A8), fontSize = 15.sp)
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .border(1.dp, Color(0xFF3A3A3C), RoundedCornerShape(20.dp))
+                .padding(start = 14.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 maxLines = 4,
                 textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                 cursorBrush = SolidColor(Color.White),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f).padding(vertical = 9.dp),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) Text("Message...", color = Color(0xFF8E8E8E), fontSize = 15.sp)
+                        inner()
+                    }
+                },
             )
-        }
-        if (value.isBlank()) {
-            IconButton(onClick = onMedia) { Icon(painterResource(CoreR.drawable.ic_mut2_media), null, tint = Color.White, modifier = Modifier.size(24.dp)) }
-            TextButton(onClick = onGif, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                Text("GIF", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
-        } else {
-            AnimatedVisibility(visible = true, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-                Box(
-                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(IgBlue).clickable(onClick = onSend).padding(horizontal = 14.dp, vertical = 7.dp)
-                ) {
-                    Icon(painterResource(CoreR.drawable.ic_send), null, tint = Color.White, modifier = Modifier.size(18.dp))
+            if (!hasText) {
+                IconButton(onClick = onMedia, modifier = Modifier.size(36.dp)) {
+                    Icon(painterResource(CoreR.drawable.ic_mut2_media), null, tint = Color.White, modifier = Modifier.size(22.dp))
                 }
+                IconButton(onClick = onGif, modifier = Modifier.size(36.dp)) {
+                    Icon(painterResource(CoreR.drawable.ic_mut2_sticker), null, tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+            } else {
+                Text(
+                    "Send",
+                    color = IgBlue,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onSend).padding(horizontal = 10.dp, vertical = 8.dp),
+                )
             }
         }
     }
@@ -461,12 +499,15 @@ private fun SayHiEmpty(avatar: String?, name: String, modifier: Modifier = Modif
 }
 
 @Composable
-private fun MsgSheetRow(label: String, danger: Boolean = false, onClick: () -> Unit) {
-    Box(
+private fun MsgSheetRow(label: String, iconRes: Int, danger: Boolean = false, onClick: () -> Unit) {
+    val tint = if (danger) Color(0xFFFF453A) else Color.White
+    Row(
         Modifier.fillMaxWidth().height(52.dp).clickable(onClick = onClick).padding(horizontal = 18.dp),
-        contentAlignment = Alignment.CenterStart,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = if (danger) Color(0xFFFF453A) else Color.White, fontSize = 16.sp)
+        Icon(painterResource(iconRes), null, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(label, color = tint, fontSize = 16.sp)
     }
 }
 
