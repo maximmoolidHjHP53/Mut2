@@ -26,3 +26,9 @@
 -dontwarn org.slf4j.**
 
 -keep class com.mut2.core.sys.** { *; }
+
+
+# Keep @Serializable classes intact (R8 renamed them, which broke JSON decoding)
+-keep @kotlinx.serialization.Serializable class * { *; }
+-keepclassmembers @kotlinx.serialization.Serializable class * { *; }
+-keep class **$$serializer { *; }

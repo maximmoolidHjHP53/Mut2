@@ -211,10 +211,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun refresh() {
-        val currentUser = supabase.auth.currentUserOrNull() ?: run {
-            android.widget.Toast.makeText(context, "DBG no session", android.widget.Toast.LENGTH_LONG).show()
-            return
-        }
+        val currentUser = supabase.auth.currentUserOrNull() ?: return
         val uid = currentUser.id
         Mut2StartupCache.setActiveUser(context, uid)
         if (_state.value.userId.isNotBlank() && _state.value.userId != uid) {
@@ -287,13 +284,6 @@ class ProfileViewModel @Inject constructor(
 
                 Mut2StartupCache.saveProfileSnapshot(context, resolvedUsername, resolvedAvatarUrl, resolvedBgUrl, resolvedBgType, uid)
 
-                val rawDbg = profile?.profileImageUrl ?: "null"
-                val cacheDbg = resolvedAvatarUrl ?: "null"
-                android.widget.Toast.makeText(
-                    context,
-                    "DBG profile=${profile != null} raw=$rawDbg cache=$cacheDbg uid=${uid.take(6)}",
-                    android.widget.Toast.LENGTH_LONG,
-                ).show()
                 _state.update {
                     it.copy(
                         loading = false,
@@ -320,7 +310,6 @@ class ProfileViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                android.widget.Toast.makeText(context, "DBG error ${e.javaClass.simpleName}: ${e.message?.take(120)}", android.widget.Toast.LENGTH_LONG).show()
                 _state.update { it.copy(loading = false) }
             }
         }
