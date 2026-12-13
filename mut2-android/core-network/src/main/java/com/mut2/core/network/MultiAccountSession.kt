@@ -3,7 +3,7 @@ package com.mut2.core.network
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import androidx.security.crypto.MasterKeys
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.SessionManager
 import io.github.jan.supabase.auth.auth
@@ -62,9 +62,9 @@ object SessionStore {
     /** Keystore-backed encrypted storage for session tokens. */
     private val secure: SharedPreferences by lazy {
         val ctx = checkNotNull(appContext) { "SessionStore.appContext not set" }
-        val master = MasterKey.Builder(ctx).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        val alias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
         val enc = EncryptedSharedPreferences.create(
-            ctx, SECURE, master,
+            SECURE, alias, ctx,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
