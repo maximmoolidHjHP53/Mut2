@@ -183,6 +183,9 @@ fun Mut2DiagnosisScreen(
                 )
             )
 
+            // 2b. Session, profile, follow graph and every user's account data (live)
+            list.addAll(accountDiagnosisChecks())
+
             // 3. C++ NDK Engine (libmut2_native.so)
             val cppRes = runCatching {
                 val px = intArrayOf(0xFF804020.toInt())
