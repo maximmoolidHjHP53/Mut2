@@ -287,10 +287,13 @@ class ProfileViewModel @Inject constructor(
 
                 Mut2StartupCache.saveProfileSnapshot(context, resolvedUsername, resolvedAvatarUrl, resolvedBgUrl, resolvedBgType, uid)
 
-                android.widget.Toast.makeText(context,
-                    "DBG profile=${profile != null} raw=${profile?.profileImageUrl ?: \"null\"} "
-                    + "cache=${resolvedAvatarUrl ?: \"null\"} uid=${uid.take(6)}",
-                    android.widget.Toast.LENGTH_LONG).show()
+                val rawDbg = profile?.profileImageUrl ?: "null"
+                val cacheDbg = resolvedAvatarUrl ?: "null"
+                android.widget.Toast.makeText(
+                    context,
+                    "DBG profile=${profile != null} raw=$rawDbg cache=$cacheDbg uid=${uid.take(6)}",
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
                 _state.update {
                     it.copy(
                         loading = false,
