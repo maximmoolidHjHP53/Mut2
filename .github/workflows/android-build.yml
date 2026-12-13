@@ -100,7 +100,7 @@ jobs:
           {
             "versionCode": ${VCODE:-2},
             "versionName": "${VNAME:-0.2.0}",
-            "apkUrl": "https://github.com{{ github.repository }}/releases/download/latest/mut2-release.apk",
+            "apkUrl": "https://github.com/{{ github.repository }}/releases/download/latest/mut2-release.apk",
             "notes": "Latest Mut2 update with performance improvements and fixes."
           }
           JSON

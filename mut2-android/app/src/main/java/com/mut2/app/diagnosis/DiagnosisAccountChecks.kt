@@ -100,7 +100,7 @@ suspend fun accountDiagnosisChecks(): List<DiagnosticCheck> {
     add("prof_avatar_db", "Own avatar saved in database", "Profile", me?.profileImageUrl != null,
         me?.profileImageUrl?.takeLast(50) ?: "profile_image_url is NULL")
     me?.profileImageUrl?.let { url ->
-        val code = httpStatus(url)
+        val code = httpStatus(com.mut2.core.network.MediaUrls.publicUrl(url, "avatars") ?: url)
         add("prof_avatar_http", "Own avatar URL loads", "Profile", code == 200, "HTTP ${code ?: "no response"}")
     }
 
@@ -122,7 +122,7 @@ suspend fun accountDiagnosisChecks(): List<DiagnosticCheck> {
         if (storedFollowers != realFollowers) problems.add("followers stored $storedFollowers, real $realFollowers")
         if (storedFollowing != realFollowing) problems.add("following stored $storedFollowing, real $realFollowing")
         val avatar = p.profileImageUrl
-        val code = avatar?.let { httpStatus(it) }
+        val code = avatar?.let { httpStatus(com.mut2.core.network.MediaUrls.publicUrl(it, "avatars") ?: it) }
         if (avatar != null && code != 200) problems.add("avatar HTTP ${code ?: "no response"}")
         val photo = if (avatar == null) "no photo" else "photo HTTP $code"
         add("user_${p.id}", "@${p.username ?: "(no username)"}", "All users",
