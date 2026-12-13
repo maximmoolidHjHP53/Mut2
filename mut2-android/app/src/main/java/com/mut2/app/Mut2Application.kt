@@ -19,6 +19,7 @@ class Mut2Application : Application(), SingletonImageLoader.Factory {
         Mut2StartupCache.markProcessStart()
         com.mut2.feature.auth.data.AuthSessionTracker.appContext = this
         com.mut2.core.network.SessionStore.appContext = this
+        com.mut2.core.network.AccountSession.wipeHooks.add { ctx -> com.mut2.core.database.CacheWipe.clearDatabase(ctx) }
         CrashVault.install(this)
         super.onCreate()
 

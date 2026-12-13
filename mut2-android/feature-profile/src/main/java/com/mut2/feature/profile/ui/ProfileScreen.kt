@@ -1,5 +1,7 @@
 package com.mut2.feature.profile.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import android.app.LocaleManager
 import android.content.Intent
 import android.os.Build
@@ -397,6 +399,7 @@ fun SettingsScreen(
             HorizontalDivider(thickness = 0.5.dp, color = HairlineColor)
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("@$username", color = MutedText, fontSize = 12.5.sp, modifier = Modifier.padding(bottom = 8.dp))
+                AccountSwitcherRows(onDone = onBack)
                 SettingsRowItem("Edit profile", "Name, username, bio, background", onEditProfile)
                 SettingsRowItem(stringResource(CoreR.string.language_title), "English, Español, العربية, Français, 日本語, Tagalog") { languageSheetOpen = true }
                 Spacer(Modifier.height(16.dp))
@@ -487,5 +490,27 @@ private fun SettingsRowItem(title: String, subtitle: String, onClick: () -> Unit
         Text(title, color = Mut2TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(2.dp))
         Text(subtitle, color = MutedText, fontSize = 12.5.sp)
+    }
+}
+
+
+@Composable
+private fun AccountSwitcherRows(onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val active = com.mut2.core.network.SessionStore.activeId()
+    val others = com.mut2.core.network.SessionStore.accounts().filter { it.uid != active }
+    if (others.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        Text("Switch account", color = MutedText, fontSize = 12.5.sp)
+    }
+    others.forEach { acc ->
+        SettingsRowItem("Switch to ${acc.label}", "Stays signed in on this phone") {
+            scope.launch {
+                if (com.mut2.core.network.AccountSession.switchTo(acc.uid)) onDone()
+            }
+        }
+    }
+    SettingsRowItem("Add account", "Sign in with another account") {
+        scope.launch { com.mut2.core.network.AccountSession.addAccount() }
     }
 }

@@ -98,6 +98,7 @@ class AuthViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             repository.sessionStatus.collect { status ->
+                if (status::class.simpleName == "NotAuthenticated" && com.mut2.core.network.AccountSession.inTransition) return@collect
                 when (status) {
                     is SessionStatus.Authenticated -> _gate.value = resolveAuthenticatedGate()
                     is SessionStatus.NotAuthenticated -> _gate.value = Gate.SignedOut
